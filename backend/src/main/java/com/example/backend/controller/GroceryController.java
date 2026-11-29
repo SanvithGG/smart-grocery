@@ -3,30 +3,42 @@ package com.example.backend.controller;
 import com.example.backend.dto.CatalogItemResponse;
 import com.example.backend.dto.ExpiryAlertResponse;
 import com.example.backend.dto.GrocerySummaryResponse;
+import com.example.backend.dto.PhotoScanResponse;
 import com.example.backend.dto.RecommendationResponse;
 import com.example.backend.dto.SellerOrderCreateRequest;
 import com.example.backend.dto.SellerOrderResponse;
 import com.example.backend.dto.SellerProductResponse;
 import com.example.backend.dto.ShoppingItemDTO;
 import com.example.backend.entity.GroceryItem;
+import com.example.backend.service.GeminiCatalogService;
 import com.example.backend.service.GroceryService;
 import com.example.backend.service.SellerService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/grocery")
 public class GroceryController {
+
+    private static final long MAX_SCAN_PHOTO_BYTES = 10L * 1024L * 1024L;
 
     @Autowired
     private GroceryService groceryService;
 
     @Autowired
     private SellerService sellerService;
+
+    @Autowired
+    private GeminiCatalogService geminiCatalogService;
 
     @GetMapping
     public List<GroceryItem> getItems(
@@ -120,5 +132,33 @@ public class GroceryController {
     public String acknowledgeExpiryAlert(Principal principal, @PathVariable Long id) {
         groceryService.acknowledgeExpiryAlert(principal.getName(), id);
         return "Expiry alert acknowledged and item deleted";
+    }
+
+    @PostMapping(value = "/scan-photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> scanGroceryPhoto(@RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Please upload an image file to scan."));
+        }
+        if (file.getSize() > MAX_SCAN_PHOTO_BYTES) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Image exceeds 10 MB size limit. Please upload a smaller photo."));
+        }
+
+        String contentType = file.getContentType();
+        if (contentType != null && !contentType.isBlank()
+                && !contentType.toLowerCase().startsWith("image/")
+                && !"application/octet-stream".equalsIgnoreCase(contentType)) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Unsupported file type. Please upload a valid image (JPEG, PNG, WEBP)."));
+        }
+
+        try {
+            PhotoScanResponse response = geminiCatalogService.identifyGroceryItemsFromImage(
+                    file.getBytes(),
+                    contentType,
+                    file.getOriginalFilename()
+            );
+            return ResponseEntity.ok(response);
+        } catch (IOException ex) {
+            return ResponseEntity.internalServerError().body(Map.of("message", "Could not read uploaded image: " + ex.getMessage()));
+        }
     }
 }

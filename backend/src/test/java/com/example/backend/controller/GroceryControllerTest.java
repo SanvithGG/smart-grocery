@@ -3,16 +3,24 @@ package com.example.backend.controller;
 import com.example.backend.dto.CatalogItemResponse;
 import com.example.backend.dto.ExpiryAlertResponse;
 import com.example.backend.dto.GrocerySummaryResponse;
+import com.example.backend.dto.PhotoScanResponse;
 import com.example.backend.dto.RecommendationResponse;
+import com.example.backend.dto.ScannedGroceryItemDto;
 import com.example.backend.dto.ShoppingItemDTO;
 import com.example.backend.entity.GroceryItem;
+import com.example.backend.service.GeminiCatalogService;
 import com.example.backend.service.GroceryService;
+import com.example.backend.service.SellerService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,6 +28,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,6 +36,12 @@ class GroceryControllerTest {
 
     @Mock
     private GroceryService groceryService;
+
+    @Mock
+    private SellerService sellerService;
+
+    @Mock
+    private GeminiCatalogService geminiCatalogService;
 
     @Mock
     private Principal principal;
@@ -182,6 +197,46 @@ class GroceryControllerTest {
 
         assertEquals("Expiry alert acknowledged and item deleted", result);
         verify(groceryService).acknowledgeExpiryAlert("sanvi", 7L);
+    }
+
+    @Test
+    void scanGroceryPhotoDelegatesToGeminiCatalogService() {
+        byte[] content = "image-bytes".getBytes(StandardCharsets.UTF_8);
+        MockMultipartFile file = new MockMultipartFile("file", "amul-milk.jpg", "image/jpeg", content);
+        PhotoScanResponse expected = new PhotoScanResponse(
+                List.of(new ScannedGroceryItemDto("Amul Taaza Milk 1L", "Amul", "DAIRY", "1L", "8901262010016", 0.95)),
+                "Amul Taaza Milk 1L",
+                "GEMINI_VISION",
+                null
+        );
+        when(geminiCatalogService.identifyGroceryItemsFromImage(content, "image/jpeg", "amul-milk.jpg"))
+                .thenReturn(expected);
+
+        ResponseEntity<?> response = groceryController.scanGroceryPhoto(file);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(expected, response.getBody());
+        verify(geminiCatalogService).identifyGroceryItemsFromImage(content, "image/jpeg", "amul-milk.jpg");
+    }
+
+    @Test
+    void scanGroceryPhotoRejectsEmptyFile() {
+        MockMultipartFile emptyFile = new MockMultipartFile("file", "empty.jpg", "image/jpeg", new byte[0]);
+
+        ResponseEntity<?> response = groceryController.scanGroceryPhoto(emptyFile);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        verifyNoInteractions(geminiCatalogService);
+    }
+
+    @Test
+    void scanGroceryPhotoRejectsNonImageContentType() {
+        MockMultipartFile textFile = new MockMultipartFile("file", "notes.txt", "text/plain", "hello".getBytes(StandardCharsets.UTF_8));
+
+        ResponseEntity<?> response = groceryController.scanGroceryPhoto(textFile);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        verifyNoInteractions(geminiCatalogService);
     }
 
     private GroceryItem item(Long id, String name, String category, int quantity, boolean purchased) {

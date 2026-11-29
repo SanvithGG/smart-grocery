@@ -80,3 +80,14 @@ input::-ms-clear {
   scrollbar-width: none !important;
 }
 
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(2 6 23 / 0.6);
+  backdrop-filter: blur(4px);
+}
+

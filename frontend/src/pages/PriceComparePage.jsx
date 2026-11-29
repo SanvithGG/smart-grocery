@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Search, Loader2, Sparkles, ShoppingBag, ExternalLink, Check, TrendingDown, Star, Store, ArrowRight, MapPin, ChevronDown, Smartphone } from 'lucide-react'
+import { Search, Loader2, Sparkles, ShoppingBag, ExternalLink, Check, TrendingDown, Star, Store, ArrowRight, MapPin, ChevronDown, Smartphone, Camera, ScanBarcode, X } from 'lucide-react'
 import { searchPriceCompare, getPriceAnalytics, createGrocery } from '../services/groceryService'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
@@ -9,6 +9,7 @@ import { getSession } from '../utils/session'
 import StoreLogoBadge from '../components/ui/StoreLogoBadge'
 import SmartBasketOptimizer from '../components/SmartBasketOptimizer'
 import LocationSelectorModal from '../components/LocationSelectorModal'
+import PhotoScanModal from '../components/PhotoScanModal'
 import { resolveStoreTargetUrl, isMobileDevice } from '../utils/deepLink'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 
@@ -53,6 +54,9 @@ export default function PriceComparePage() {
     }
   })
   const [showLocationModal, setShowLocationModal] = useState(false)
+  const [showScanModal, setShowScanModal] = useState(false)
+  const [scanResult, setScanResult] = useState(null)
+  const searchInputId = useId()
 
   useEffect(() => {
     const initialText = location.state?.queryText
@@ -117,7 +121,43 @@ export default function PriceComparePage() {
     e.preventDefault()
     if (!requireLogin()) return
     if (!inputQuery.trim()) return
+    setScanResult(null)
     executeSearch({ text: inputQuery })
+  }
+
+  const handleOpenScanner = () => {
+    if (!requireLogin()) return
+    setShowScanModal(true)
+  }
+
+  const handleScanApplied = (result) => {
+    const items = Array.isArray(result?.items) ? result.items : []
+    const productQueries = items
+      .map((item) => {
+        const name = (item?.name || '').trim()
+        const brand = (item?.brand || '').trim()
+        if (!name) return ''
+        if (brand && !name.toLowerCase().includes(brand.toLowerCase())) {
+          return `${brand} ${name}`
+        }
+        return name
+      })
+      .filter(Boolean)
+
+    const queryText = result?.suggestedQuery || productQueries.join(', ')
+    if (!queryText) return
+
+    setScanResult(result)
+    setInputQuery(queryText)
+    toast.success(
+      items.length === 1
+        ? `Identified "${productQueries[0]}" — comparing prices!`
+        : `Identified ${items.length} items from photo — comparing prices!`,
+    )
+    executeSearch({
+      products: productQueries.length > 0 ? productQueries : undefined,
+      text: productQueries.length === 0 ? queryText : undefined,
+    })
   }
 
   const handleSelectOffer = (productIdx, option) => {
@@ -227,27 +267,97 @@ export default function PriceComparePage() {
           </div>
 
           {/* Search Form */}
-          <form onSubmit={handleManualSearch} className="pt-2 flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-3.5 text-slate-400 w-5 h-5" />
-              <input
-                type="text"
-                value={inputQuery}
-                onChange={(e) => setInputQuery(e.target.value)}
-                placeholder="Type products or recipe (e.g. Amul Milk, Whole Wheat Atta, Paneer)..."
-                className="w-full bg-white/10 backdrop-blur-md text-white placeholder-slate-400 border border-white/20 rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white/15 transition"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading || !inputQuery.trim()}
-              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-6 py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 whitespace-nowrap"
-            >
-              {loading ? <Loader2 className="animate-spin w-5 h-5" /> : <><Sparkles size={18} /> Compare Prices</>}
-            </button>
-          </form>
+          <search>
+            <form onSubmit={handleManualSearch} className="pt-2 flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1">
+                <label htmlFor={searchInputId} className="sr-only">
+                  Search grocery products or paste a recipe
+                </label>
+                <Search className="absolute left-4 top-3.5 text-slate-400 w-5 h-5" aria-hidden="true" />
+                <input
+                  id={searchInputId}
+                  name="query"
+                  type="search"
+                  value={inputQuery}
+                  onChange={(e) => setInputQuery(e.target.value)}
+                  placeholder="Type products or recipe (e.g. Amul Milk, Whole Wheat Atta, Paneer)..."
+                  className="w-full bg-white/10 backdrop-blur-md text-white placeholder-slate-400 border border-white/20 rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white/15 transition"
+                />
+              </div>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenScanner}
+                  disabled={loading}
+                  aria-label="Scan barcode or kitchen photo"
+                  title="Upload or capture a grocery photo or barcode"
+                  className="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold px-4 py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 whitespace-nowrap cursor-pointer backdrop-blur-md"
+                >
+                  <Camera className="w-5 h-5 text-sky-300" aria-hidden="true" />
+                  <span>Scan Photo</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading || !inputQuery.trim()}
+                  className="flex-1 sm:flex-initial bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-6 py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  {loading ? <Loader2 className="animate-spin w-5 h-5" aria-hidden="true" /> : <><Sparkles size={18} aria-hidden="true" /> Compare Prices</>}
+                </button>
+              </div>
+            </form>
+          </search>
         </div>
       </div>
+
+      {/* Scanned Photo Summary Strip */}
+      {scanResult?.items?.length > 0 && (
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-900 uppercase tracking-wider">
+              <ScanBarcode size={15} className="text-sky-600" aria-hidden="true" />
+              <span>Identified from Photo ({scanResult.source === 'GEMINI_VISION' ? 'Gemini Vision' : 'Smart Match'})</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {scanResult.items.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white border border-sky-200 px-3 py-1.5 text-xs text-slate-800 shadow-2xs"
+                >
+                  <span className="font-bold text-slate-900">{item.name}</span>
+                  {item.brand && (
+                    <span className="rounded-md bg-sky-100 text-sky-800 px-1.5 py-0.5 text-[10px] font-bold">
+                      {item.brand}
+                    </span>
+                  )}
+                  {item.barcode && (
+                    <span className="rounded-md bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[10px] font-mono">
+                      #{item.barcode}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenScanner}
+              className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <Camera size={13} aria-hidden="true" />
+              Scan Another
+            </button>
+            <button
+              type="button"
+              onClick={() => setScanResult(null)}
+              aria-label="Dismiss scanned photo summary"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-sky-100 transition cursor-pointer"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Smart Basket Optimizer */}
       {results.length > 0 && !loading && (
@@ -493,6 +603,13 @@ export default function PriceComparePage() {
         onClose={() => setShowLocationModal(false)}
         currentLocation={locationContext}
         onSelectLocation={handleSelectLocation}
+      />
+
+      {/* Barcode / Kitchen Photo Scan Modal */}
+      <PhotoScanModal
+        isOpen={showScanModal}
+        onClose={() => setShowScanModal(false)}
+        onScanApplied={handleScanApplied}
       />
     </div>
   )

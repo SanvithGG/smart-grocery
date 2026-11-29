@@ -131,3 +131,10 @@ export async function optimizeBasket(products) {
   const { data } = await api.post('/api/price-compare/optimize-basket', products)
   return data
 }
+
+export async function scanGroceryPhoto(file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const { data } = await api.post('/api/grocery/scan-photo', formData)
+  return data
+}
