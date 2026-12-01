@@ -8,6 +8,7 @@ public class CompareRequest {
     private List<String> products;
     private String pincode;
     private String location;
+    private Boolean forceRefresh;
 
     public CompareRequest() {
     }
@@ -54,5 +55,13 @@ public class CompareRequest {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public Boolean getForceRefresh() {
+        return forceRefresh;
+    }
+
+    public void setForceRefresh(Boolean forceRefresh) {
+        this.forceRefresh = forceRefresh;
     }
 }

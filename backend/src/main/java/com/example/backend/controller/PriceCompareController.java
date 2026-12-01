@@ -3,11 +3,15 @@ package com.example.backend.controller;
 import com.example.backend.dto.BasketOptimizationResponse;
 import com.example.backend.dto.CatalogItemResponse;
 import com.example.backend.dto.CompareRequest;
+import com.example.backend.dto.PriceAlertRequest;
+import com.example.backend.dto.PriceAlertResponse;
+import com.example.backend.dto.PriceTrendDto;
 import com.example.backend.dto.ProductCompareResponse;
 import com.example.backend.entity.SellerOrder;
 import com.example.backend.repository.SellerOrderRepository;
 import com.example.backend.service.GeminiCatalogService;
 import com.example.backend.service.GeminiPriceCompareService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -59,7 +63,44 @@ public class PriceCompareController {
             }
         }
 
-        return priceCompareService.comparePrices(productList, request.getPincode(), request.getLocation());
+        return priceCompareService.comparePrices(
+                productList,
+                request.getPincode(),
+                request.getLocation(),
+                Boolean.TRUE.equals(request.getForceRefresh())
+        );
+    }
+
+    @GetMapping("/history")
+    public PriceTrendDto getPriceHistory(
+            @RequestParam String product,
+            @RequestParam(required = false) String pincode
+    ) {
+        return priceCompareService.getPriceTrend(product, pincode);
+    }
+
+    @GetMapping("/alerts")
+    public List<PriceAlertResponse> getPriceAlerts() {
+        return priceCompareService.getActiveAlerts();
+    }
+
+    @PostMapping("/alerts")
+    public ResponseEntity<?> createPriceAlert(@RequestBody PriceAlertRequest request) {
+        if (request == null || request.getProductQuery() == null || request.getProductQuery().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Product query is required."));
+        }
+        return ResponseEntity.ok(priceCompareService.createOrUpdateAlert(request));
+    }
+
+    @DeleteMapping("/alerts/{id}")
+    public ResponseEntity<Void> deletePriceAlert(@PathVariable Long id) {
+        priceCompareService.deleteAlert(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/alerts/check")
+    public List<PriceAlertResponse> checkPriceAlerts() {
+        return priceCompareService.checkAllAlerts();
     }
 
     @GetMapping("/analytics")

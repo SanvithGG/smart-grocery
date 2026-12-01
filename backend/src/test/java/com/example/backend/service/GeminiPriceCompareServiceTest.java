@@ -1,27 +1,37 @@
 package com.example.backend.service;
 
 import com.example.backend.dto.BasketOptimizationResponse;
+import com.example.backend.dto.PriceAlertRequest;
+import com.example.backend.dto.PriceAlertResponse;
 import com.example.backend.dto.PriceOptionDto;
+import com.example.backend.dto.PriceTrendDto;
 import com.example.backend.dto.ProductCompareResponse;
+import com.example.backend.entity.PriceAlert;
+import com.example.backend.entity.PriceCache;
+import com.example.backend.repository.PriceAlertRepository;
 import com.example.backend.repository.PriceCacheRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class GeminiPriceCompareServiceTest {
 
     private PriceCacheRepository priceCacheRepository;
+    private PriceAlertRepository priceAlertRepository;
     private GeminiPriceCompareService service;
 
     @BeforeEach
     void setUp() {
         priceCacheRepository = Mockito.mock(PriceCacheRepository.class);
-        service = new GeminiPriceCompareService(priceCacheRepository, "", "gemini-2.5-flash");
+        priceAlertRepository = Mockito.mock(PriceAlertRepository.class);
+        service = new GeminiPriceCompareService(priceCacheRepository, priceAlertRepository, "", "gemini-2.5-flash");
     }
 
     @Test
@@ -146,5 +156,114 @@ class GeminiPriceCompareServiceTest {
         Mockito.verify(priceCacheRepository).findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(
                 Mockito.eq(product), Mockito.eq(pincode), Mockito.any()
         );
+    }
+
+    @Test
+    @DisplayName("comparePrices: Preserves historical snapshots and attaches priceTrend with lowest-recorded-price alert")
+    void testComparePrices_PreservesSnapshotsAndDetectsLowestPrice() {
+        String product = "Amul Milk 1L";
+        String pincode = "560038";
+        String location = "Indiranagar, Bangalore";
+        LocalDateTime now = LocalDateTime.now();
+
+        PriceCache day5 = new PriceCache(product, "Blinkit", 72.0, product, "", 4.7, true, true, "", pincode, location);
+        day5.setFetchedAt(now.minusDays(5));
+        PriceCache day2 = new PriceCache(product, "Blinkit", 69.0, product, "", 4.7, true, true, "", pincode, location);
+        day2.setFetchedAt(now.minusDays(2));
+        PriceCache today = new PriceCache(product, "Blinkit", 66.0, product, "", 4.8, true, true, "", pincode, location);
+        today.setFetchedAt(now);
+
+        Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(
+                Mockito.eq(product), Mockito.eq(pincode), Mockito.any()
+        )).thenReturn(List.of());
+
+        Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseOrderByFetchedAtAsc(
+                product, pincode
+        )).thenReturn(List.of(day5, day2, today));
+
+        List<ProductCompareResponse> result = service.comparePrices(List.of(product), pincode, location, true);
+
+        assertEquals(1, result.size());
+        PriceTrendDto trend = result.get(0).getPriceTrend();
+        assertNotNull(trend);
+        assertEquals(3, trend.getSnapshotCount());
+        assertEquals(66.0, trend.getCurrentLowestPrice());
+        assertEquals(66.0, trend.getHistoricalLowestPrice());
+        assertEquals(72.0, trend.getHistoricalHighestPrice());
+        assertEquals(69.0, trend.getPreviousLowestPrice());
+        assertEquals(-3.0, trend.getPriceChangeAmount());
+        assertTrue(trend.getIsLowestRecordedPrice());
+        assertEquals("DOWN", trend.getTrendDirection());
+        assertNotNull(trend.getAlertMessage());
+
+        // Never deletes historical snapshots
+        Mockito.verify(priceCacheRepository, Mockito.never()).deleteByProductQueryIgnoreCase(Mockito.anyString());
+        Mockito.verify(priceCacheRepository, Mockito.never()).deleteByProductQueryIgnoreCaseAndPincodeIgnoreCase(Mockito.anyString(), Mockito.anyString());
+        Mockito.verify(priceCacheRepository, Mockito.atLeastOnce()).save(Mockito.any(PriceCache.class));
+    }
+
+    @Test
+    @DisplayName("comparePrices: Deduplicates multiple snapshots per site within cache window and reports UP trend when price rises")
+    void testComparePrices_DeduplicatesLatestPerSiteAndUpTrend() {
+        String product = "Whole Wheat Bread";
+        String pincode = "560038";
+        LocalDateTime now = LocalDateTime.now();
+
+        PriceCache olderBatch = new PriceCache(product, "Zepto", 45.0, product, "", 4.7, true, true, "", pincode, "Bangalore");
+        olderBatch.setFetchedAt(now.minusHours(3));
+        PriceCache newerBatch = new PriceCache(product, "Zepto", 52.0, product, "", 4.7, true, true, "", pincode, "Bangalore");
+        newerBatch.setFetchedAt(now.minusMinutes(10));
+
+        Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(
+                Mockito.eq(product), Mockito.eq(pincode), Mockito.any()
+        )).thenReturn(List.of(olderBatch, newerBatch));
+
+        Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseOrderByFetchedAtAsc(
+                product, pincode
+        )).thenReturn(List.of(olderBatch, newerBatch));
+
+        List<ProductCompareResponse> result = service.comparePrices(List.of(product), pincode, "Bangalore");
+
+        assertEquals(1, result.size());
+        assertEquals(1, result.get(0).getOptions().size());
+        assertEquals(52.0, result.get(0).getOptions().get(0).getPrice());
+
+        PriceTrendDto trend = result.get(0).getPriceTrend();
+        assertNotNull(trend);
+        assertEquals("UP", trend.getTrendDirection());
+        assertFalse(trend.getIsLowestRecordedPrice());
+        assertEquals(7.0, trend.getPriceChangeAmount());
+    }
+
+    @Test
+    @DisplayName("createOrUpdateAlert: Creates price alert and triggers when price meets target or lowest recorded price")
+    void testCreateOrUpdateAlert_TriggersOnLowestOrTarget() {
+        String product = "Amul Milk 1L";
+        String pincode = "560038";
+        LocalDateTime now = LocalDateTime.now();
+
+        PriceCache prev = new PriceCache(product, "Blinkit", 72.0, product, "", 4.7, true, true, "", pincode, "Bangalore");
+        prev.setFetchedAt(now.minusDays(2));
+        PriceCache curr = new PriceCache(product, "Blinkit", 66.0, product, "", 4.8, true, true, "", pincode, "Bangalore");
+        curr.setFetchedAt(now);
+
+        Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseOrderByFetchedAtAsc(product, pincode))
+                .thenReturn(List.of(prev, curr));
+        Mockito.when(priceAlertRepository.findFirstByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndActiveTrue(product, pincode))
+                .thenReturn(Optional.empty());
+        Mockito.when(priceAlertRepository.save(Mockito.any(PriceAlert.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        PriceAlertRequest req = new PriceAlertRequest(product, pincode, "Bangalore", 68.0, 66.0, "Blinkit");
+        PriceAlertResponse res = service.createOrUpdateAlert(req);
+
+        assertNotNull(res);
+        assertEquals(product, res.getProductQuery());
+        assertTrue(res.getTriggered());
+        assertTrue(res.getIsLowestRecordedPrice());
+        assertEquals(66.0, res.getLastCheckedPrice());
+        assertEquals(66.0, res.getLowestSeenPrice());
+        assertNotNull(res.getAlertReason());
+        Mockito.verify(priceAlertRepository).save(Mockito.any(PriceAlert.class));
     }
 }

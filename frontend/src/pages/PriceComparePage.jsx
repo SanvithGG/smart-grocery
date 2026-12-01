@@ -1,7 +1,7 @@
 import { useState, useEffect, useId } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Search, Loader2, Sparkles, ShoppingBag, ExternalLink, Check, TrendingDown, Star, Store, ArrowRight, MapPin, ChevronDown, Smartphone, Camera, ScanBarcode, X } from 'lucide-react'
-import { searchPriceCompare, getPriceAnalytics, createGrocery } from '../services/groceryService'
+import { Search, Loader2, Sparkles, ShoppingBag, ExternalLink, Check, TrendingDown, Star, Store, ArrowRight, MapPin, ChevronDown, Smartphone, Camera, ScanBarcode, X, Bell, BellRing, RefreshCw } from 'lucide-react'
+import { searchPriceCompare, getPriceAnalytics, createGrocery, getPriceAlerts, createPriceAlert, deletePriceAlert, checkPriceAlerts } from '../services/groceryService'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
 import { useToast } from '../components/ui/toast'
@@ -10,6 +10,8 @@ import StoreLogoBadge from '../components/ui/StoreLogoBadge'
 import SmartBasketOptimizer from '../components/SmartBasketOptimizer'
 import LocationSelectorModal from '../components/LocationSelectorModal'
 import PhotoScanModal from '../components/PhotoScanModal'
+import PriceTrendSparkline from '../components/PriceTrendSparkline'
+import PriceAlertsPanel from '../components/PriceAlertsPanel'
 import { resolveStoreTargetUrl, isMobileDevice } from '../utils/deepLink'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 
@@ -56,6 +58,11 @@ export default function PriceComparePage() {
   const [showLocationModal, setShowLocationModal] = useState(false)
   const [showScanModal, setShowScanModal] = useState(false)
   const [scanResult, setScanResult] = useState(null)
+  const [alerts, setAlerts] = useState([])
+  const [alertsLoading, setAlertsLoading] = useState(false)
+  const [checkingAlerts, setCheckingAlerts] = useState(false)
+  const [trackingProductKey, setTrackingProductKey] = useState(null)
+  const [dismissedLowBanner, setDismissedLowBanner] = useState(false)
   const searchInputId = useId()
 
   useEffect(() => {
@@ -76,6 +83,7 @@ export default function PriceComparePage() {
     }
 
     loadAnalytics()
+    loadAlerts()
   }, [location.state?.queryText, JSON.stringify(location.state?.products || [])])
 
   const loadAnalytics = async () => {
@@ -84,6 +92,18 @@ export default function PriceComparePage() {
       setAnalytics(data)
     } catch {
       // ignore
+    }
+  }
+
+  const loadAlerts = async () => {
+    setAlertsLoading(true)
+    try {
+      const data = await getPriceAlerts()
+      setAlerts(Array.isArray(data) ? data : [])
+    } catch {
+      // ignore
+    } finally {
+      setAlertsLoading(false)
     }
   }
 
@@ -98,7 +118,8 @@ export default function PriceComparePage() {
       const rawData = await searchPriceCompare(searchPayload)
       const data = Array.isArray(rawData) ? rawData : (rawData ? [rawData] : [])
       setResults(data)
-      
+      setDismissedLowBanner(false)
+
       // Auto-select cheapest offer for each product
       const defaultSelections = {}
       data.forEach((prod, pIdx) => {
@@ -108,6 +129,16 @@ export default function PriceComparePage() {
         }
       })
       setSelectedOffers(defaultSelections)
+
+      const lowestItems = data.filter((p) => p?.priceTrend?.isLowestRecordedPrice)
+      if (lowestItems.length > 0 && payload?.forceRefresh) {
+        toast.success(
+          lowestItems.length === 1
+            ? `${lowestItems[0].productName} is at its lowest recorded price!`
+            : `${lowestItems.length} items are at their lowest recorded price!`
+        )
+      }
+      loadAlerts()
     } catch (error) {
       console.error('Price compare search error:', error)
       const errorMsg = getApiErrorMessage(error, 'Failed to fetch store price comparisons.')
@@ -123,6 +154,96 @@ export default function PriceComparePage() {
     if (!inputQuery.trim()) return
     setScanResult(null)
     executeSearch({ text: inputQuery })
+  }
+
+  const handleForceRefresh = () => {
+    if (!requireLogin()) return
+    if (!inputQuery.trim() && results.length === 0) return
+    const productNames = results.map((r) => r?.productName).filter(Boolean)
+    executeSearch({
+      products: productNames.length > 0 ? productNames : undefined,
+      text: productNames.length === 0 ? inputQuery : undefined,
+      forceRefresh: true,
+    })
+  }
+
+  const findTrackedAlert = (productName) => {
+    const normalized = (productName || '').trim().toLowerCase()
+    if (!normalized) return null
+    return alerts.find(
+      (a) =>
+        (a.productQuery || '').trim().toLowerCase() === normalized &&
+        (!a.pincode || a.pincode === locationContext.pincode)
+    )
+  }
+
+  const handleToggleTrackProduct = async (product, minPrice, bestSite) => {
+    if (!requireLogin()) return
+    const name = (product?.productName || '').trim()
+    if (!name) return
+    const key = name.toLowerCase()
+    const existing = findTrackedAlert(name)
+
+    setTrackingProductKey(key)
+    try {
+      if (existing) {
+        await deletePriceAlert(existing.id)
+        setAlerts((prev) => prev.filter((a) => a.id !== existing.id))
+        toast.success(`Stopped tracking "${name}".`)
+      } else {
+        const created = await createPriceAlert({
+          productQuery: name,
+          pincode: locationContext.pincode,
+          location: locationContext.city,
+          currentPrice: minPrice > 0 ? minPrice : null,
+          bestSite: bestSite || null,
+        })
+        setAlerts((prev) => [created, ...prev.filter((a) => a.id !== created.id)])
+        toast.success(`Price drop alert active for "${name}"!`)
+      }
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to update price alert.'))
+    } finally {
+      setTrackingProductKey(null)
+    }
+  }
+
+  const handleCheckAllAlerts = async () => {
+    if (!requireLogin()) return
+    setCheckingAlerts(true)
+    try {
+      const updated = await checkPriceAlerts()
+      const list = Array.isArray(updated) ? updated : []
+      setAlerts(list)
+      const triggered = list.filter((a) => a.triggered || a.isLowestRecordedPrice)
+      if (triggered.length > 0) {
+        toast.success(`${triggered.length} tracked item${triggered.length > 1 ? 's' : ''} at record low or target price!`)
+      } else {
+        toast.success('Refreshed all tracked price alerts.')
+      }
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to check price drops.'))
+    } finally {
+      setCheckingAlerts(false)
+    }
+  }
+
+  const handleDeleteAlert = async (id) => {
+    if (!requireLogin()) return
+    try {
+      await deletePriceAlert(id)
+      setAlerts((prev) => prev.filter((a) => a.id !== id))
+      toast.success('Price alert removed.')
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to remove price alert.'))
+    }
+  }
+
+  const handleQuickCompareFromAlert = (productQuery) => {
+    if (!productQuery) return
+    setScanResult(null)
+    setInputQuery(productQuery)
+    executeSearch({ products: [productQuery] })
   }
 
   const handleOpenScanner = () => {
@@ -359,6 +480,37 @@ export default function PriceComparePage() {
         </div>
       )}
 
+      {/* Lowest Recorded Price Alert Strip */}
+      {!loading && !dismissedLowBanner && results.some((p) => p?.priceTrend?.isLowestRecordedPrice) && (
+        <div className="rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <BellRing size={18} aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                Lowest Recorded Price Alert
+              </p>
+              <p className="text-sm font-semibold text-slate-900">
+                {results
+                  .filter((p) => p?.priceTrend?.isLowestRecordedPrice)
+                  .map((p) => `${p.productName} (₹${p.priceTrend.currentLowestPrice})`)
+                  .join(' · ')}{' '}
+                — now at the lowest tracked price in {locationContext.city}!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDismissedLowBanner(true)}
+            aria-label="Dismiss lowest price alert"
+            className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-100 transition self-end sm:self-center cursor-pointer"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Smart Basket Optimizer */}
       {results.length > 0 && !loading && (
         <SmartBasketOptimizer
@@ -375,19 +527,31 @@ export default function PriceComparePage() {
         
         {/* Comparison Cards Section (2 Cols) */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
               <Store className="w-5 h-5 text-sky-600" />
               Store Price Comparisons
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full flex items-center gap-1.5">
                 <MapPin size={11} className="text-emerald-600" /> {locationContext.city} ({locationContext.pincode})
               </span>
               {results.length > 0 && (
-                <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
-                  {results.length} Products
-                </span>
+                <>
+                  <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+                    {results.length} Products
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleForceRefresh}
+                    disabled={loading}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-3 py-1 rounded-full transition cursor-pointer disabled:opacity-50"
+                    title="Record a fresh live price snapshot"
+                  >
+                    <RefreshCw size={11} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+                    Refresh Snapshot
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -421,10 +585,13 @@ export default function PriceComparePage() {
                 const prices = (product.options || []).map(o => o.price).filter(p => p > 0)
                 const minPrice = prices.length > 0 ? Math.min(...prices) : 0
                 const maxPrice = prices.length > 0 ? Math.max(...prices) : 0
+                const cheapestOption = (product.options || []).find(o => o.isCheapest) || product.options?.[0]
+                const trackedAlert = findTrackedAlert(product.productName)
+                const isTrackingThis = trackingProductKey === (product.productName || '').trim().toLowerCase()
 
                 return (
                   <div key={pIdx} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm hover:shadow-md transition space-y-4">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-4 gap-4">
+                    <div className="flex flex-wrap items-center justify-between border-b border-slate-100 pb-4 gap-3">
                       <div className="flex items-center gap-3">
                         <img 
                           src={cardImg} 
@@ -443,12 +610,33 @@ export default function PriceComparePage() {
                           </p>
                         </div>
                       </div>
-                      {selectedOption && (
-                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1 shrink-0">
-                          <Check size={12} /> Selected: {selectedOption.site} (₹{selectedOption.price})
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTrackProduct(product, minPrice, cheapestOption?.site)}
+                          disabled={isTrackingThis}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-50 ${
+                            trackedAlert
+                              ? 'bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                          title={trackedAlert ? 'Click to stop tracking price drops' : 'Track historical prices and alert on lowest price'}
+                        >
+                          {trackedAlert ? <BellRing size={13} className="text-sky-600" aria-hidden="true" /> : <Bell size={13} aria-hidden="true" />}
+                          <span>{trackedAlert ? 'Tracking' : 'Track Price'}</span>
+                        </button>
+                        {selectedOption && (
+                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1">
+                            <Check size={12} /> Selected: {selectedOption.site} (₹{selectedOption.price})
+                          </span>
+                        )}
+                      </div>
                     </div>
+
+                    {/* Historical Price Trend & Sparkline */}
+                    {product.priceTrend && (
+                      <PriceTrendSparkline priceTrend={product.priceTrend} />
+                    )}
 
                     {/* Store Offers Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -550,6 +738,15 @@ export default function PriceComparePage() {
 
         {/* Analytics & Savings Sidebar (1 Col) */}
         <div className="space-y-6">
+          <PriceAlertsPanel
+            alerts={alerts}
+            loading={alertsLoading}
+            checking={checkingAlerts}
+            onCheckAll={handleCheckAllAlerts}
+            onDeleteAlert={handleDeleteAlert}
+            onQuickCompare={handleQuickCompareFromAlert}
+          />
+
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <TrendingDown className="w-5 h-5 text-emerald-600" />

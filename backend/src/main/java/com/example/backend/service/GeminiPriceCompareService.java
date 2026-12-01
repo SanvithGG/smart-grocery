@@ -1,21 +1,31 @@
 package com.example.backend.service;
 
 import com.example.backend.dto.BasketOptimizationResponse;
+import com.example.backend.dto.PriceAlertRequest;
+import com.example.backend.dto.PriceAlertResponse;
+import com.example.backend.dto.PriceHistoryPointDto;
 import com.example.backend.dto.PriceOptionDto;
+import com.example.backend.dto.PriceTrendDto;
 import com.example.backend.dto.ProductCompareResponse;
 import com.example.backend.dto.SplitBasketDto;
 import com.example.backend.dto.SplitStoreBucketDto;
 import com.example.backend.dto.StoreBasketDto;
+import com.example.backend.entity.PriceAlert;
 import com.example.backend.entity.PriceCache;
+import com.example.backend.repository.PriceAlertRepository;
 import com.example.backend.repository.PriceCacheRepository;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -24,10 +34,13 @@ public class GeminiPriceCompareService {
 
     private static final String GEMINI_API_URL_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
+    private static final DateTimeFormatter HISTORY_DAY_FORMAT = DateTimeFormatter.ofPattern("MMM d");
+    private static final DateTimeFormatter HISTORY_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final RestClient restClient;
     private final PriceCacheRepository priceCacheRepository;
+    private final PriceAlertRepository priceAlertRepository;
     private final String apiKey;
     private final String model;
 
@@ -36,17 +49,32 @@ public class GeminiPriceCompareService {
             @Value("${app.ai.gemini.api-key:}") String apiKey,
             @Value("${app.ai.gemini.model:gemini-2.5-flash}") String model
     ) {
+        this(priceCacheRepository, null, apiKey, model);
+    }
+
+    @Autowired
+    public GeminiPriceCompareService(
+            PriceCacheRepository priceCacheRepository,
+            PriceAlertRepository priceAlertRepository,
+            @Value("${app.ai.gemini.api-key:}") String apiKey,
+            @Value("${app.ai.gemini.model:gemini-2.5-flash}") String model
+    ) {
         this.priceCacheRepository = priceCacheRepository;
+        this.priceAlertRepository = priceAlertRepository;
         this.restClient = RestClient.create();
         this.apiKey = apiKey;
         this.model = model;
     }
 
     public List<ProductCompareResponse> comparePrices(List<String> rawProducts) {
-        return comparePrices(rawProducts, null, null);
+        return comparePrices(rawProducts, null, null, false);
     }
 
     public List<ProductCompareResponse> comparePrices(List<String> rawProducts, String pincode, String location) {
+        return comparePrices(rawProducts, pincode, location, false);
+    }
+
+    public List<ProductCompareResponse> comparePrices(List<String> rawProducts, String pincode, String location, boolean forceRefresh) {
         if (rawProducts == null || rawProducts.isEmpty()) {
             return List.of();
         }
@@ -59,12 +87,18 @@ public class GeminiPriceCompareService {
             if (product.isBlank()) continue;
 
             boolean hasPincode = (pincode != null && !pincode.isBlank());
-            List<PriceCache> cached = hasPincode
-                    ? priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(product, pincode.trim(), cutoff)
-                    : priceCacheRepository.findByProductQueryIgnoreCaseAndFetchedAtAfter(product, cutoff);
-            if (!cached.isEmpty()) {
-                responseList.add(mapCachedToResponse(product, cached, pincode, location));
-                continue;
+            if (!forceRefresh) {
+                List<PriceCache> cached = hasPincode
+                        ? priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(product, pincode.trim(), cutoff)
+                        : priceCacheRepository.findByProductQueryIgnoreCaseAndFetchedAtAfter(product, cutoff);
+                if (!cached.isEmpty()) {
+                    ProductCompareResponse cachedResponse = mapCachedToResponse(product, cached, pincode, location);
+                    PriceTrendDto trend = computePriceTrend(product, pincode, cachedResponse.getOptions());
+                    cachedResponse.setPriceTrend(trend);
+                    syncActiveAlert(product, pincode, location, cachedResponse.getOptions(), trend);
+                    responseList.add(cachedResponse);
+                    continue;
+                }
             }
 
             // Fetch live pricing via Gemini Grounded Search
@@ -77,7 +111,12 @@ public class GeminiPriceCompareService {
             markCheapest(options);
             saveToCache(product, options, imageUrl, pincode, location);
 
-            responseList.add(new ProductCompareResponse(product, imageUrl, options, pincode, location));
+            PriceTrendDto trend = computePriceTrend(product, pincode, options);
+            syncActiveAlert(product, pincode, location, options, trend);
+
+            ProductCompareResponse response = new ProductCompareResponse(product, imageUrl, options, pincode, location);
+            response.setPriceTrend(trend);
+            responseList.add(response);
         }
 
         return responseList;
@@ -99,11 +138,8 @@ public class GeminiPriceCompareService {
 
     private void saveToCache(String productQuery, List<PriceOptionDto> options, String defaultImageUrl, String pincode, String location) {
         try {
-            if (pincode != null && !pincode.isBlank()) {
-                priceCacheRepository.deleteByProductQueryIgnoreCaseAndPincodeIgnoreCase(productQuery, pincode.trim());
-            } else {
-                priceCacheRepository.deleteByProductQueryIgnoreCase(productQuery);
-            }
+            // Preserve historical PriceCache rows as snapshots instead of deleting prior entries
+            LocalDateTime snapshotTime = LocalDateTime.now();
             for (PriceOptionDto opt : options) {
                 String img = (opt.getImageUrl() != null && !opt.getImageUrl().isBlank()) ? opt.getImageUrl() : defaultImageUrl;
                 opt.setImageUrl(img);
@@ -117,9 +153,10 @@ public class GeminiPriceCompareService {
                         opt.getInStock(),
                         opt.getIsCheapest(),
                         img,
-                        pincode != null ? pincode.trim() : null,
-                        location != null ? location.trim() : null
+                        pincode != null && !pincode.isBlank() ? pincode.trim() : null,
+                        location != null && !location.isBlank() ? location.trim() : null
                 );
+                entity.setFetchedAt(snapshotTime);
                 priceCacheRepository.save(entity);
             }
         } catch (Exception ignored) {
@@ -127,13 +164,26 @@ public class GeminiPriceCompareService {
     }
 
     private ProductCompareResponse mapCachedToResponse(String product, List<PriceCache> cached, String pincode, String location) {
-        String mainImage = cached.stream()
-                .map(c -> c.getImageUrl())
+        // Keep only the most recent snapshot entry per store when multiple snapshots exist within the cache window
+        Map<String, PriceCache> latestBySite = new LinkedHashMap<>();
+        for (PriceCache entry : cached) {
+            if (entry == null || entry.getSite() == null) continue;
+            String siteKey = entry.getSite().trim().toLowerCase();
+            PriceCache existing = latestBySite.get(siteKey);
+            if (existing == null || (entry.getFetchedAt() != null && existing.getFetchedAt() != null
+                    && !entry.getFetchedAt().isBefore(existing.getFetchedAt()))) {
+                latestBySite.put(siteKey, entry);
+            }
+        }
+        List<PriceCache> latestEntries = new ArrayList<>(latestBySite.values());
+
+        String mainImage = latestEntries.stream()
+                .map(PriceCache::getImageUrl)
                 .filter(url -> url != null && !url.isBlank())
                 .findFirst()
                 .orElseGet(() -> resolveProductImageUrl(product, List.of()));
 
-        List<PriceOptionDto> dtos = cached.stream().map(c -> new PriceOptionDto(
+        List<PriceOptionDto> dtos = latestEntries.stream().map(c -> new PriceOptionDto(
                 c.getSite(),
                 c.getPrice(),
                 c.getProductTitle(),
@@ -145,9 +195,395 @@ public class GeminiPriceCompareService {
         )).collect(Collectors.toList());
 
         markCheapest(dtos);
-        String resolvedPincode = (pincode != null && !pincode.isBlank()) ? pincode : (cached.isEmpty() ? null : cached.get(0).getPincode());
-        String resolvedLocation = (location != null && !location.isBlank()) ? location : (cached.isEmpty() ? null : cached.get(0).getLocation());
+        String resolvedPincode = (pincode != null && !pincode.isBlank()) ? pincode : (latestEntries.isEmpty() ? null : latestEntries.get(0).getPincode());
+        String resolvedLocation = (location != null && !location.isBlank()) ? location : (latestEntries.isEmpty() ? null : latestEntries.get(0).getLocation());
         return new ProductCompareResponse(product, mainImage, dtos, resolvedPincode, resolvedLocation);
+    }
+
+    public PriceTrendDto getPriceTrend(String productQuery, String pincode) {
+        if (productQuery == null || productQuery.isBlank()) {
+            return new PriceTrendDto(0, 0, 0, 0, 0, 0, false, "NEW", null, 0, List.of());
+        }
+        return computePriceTrend(productQuery.trim(), pincode, List.of());
+    }
+
+    public PriceTrendDto computePriceTrend(String productQuery, String pincode, List<PriceOptionDto> currentOptions) {
+        boolean hasPincode = (pincode != null && !pincode.isBlank());
+        List<PriceCache> rows = hasPincode
+                ? priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseOrderByFetchedAtAsc(productQuery, pincode.trim())
+                : priceCacheRepository.findByProductQueryIgnoreCaseOrderByFetchedAtAsc(productQuery);
+
+        List<PriceHistoryPointDto> history = buildHistoryPoints(rows, currentOptions);
+        if (history.isEmpty()) {
+            return new PriceTrendDto(0, 0, 0, 0, 0, 0, false, "NEW", null, 0, List.of());
+        }
+
+        double currentLowest = history.get(history.size() - 1).getLowestPrice();
+        if (currentOptions != null && !currentOptions.isEmpty()) {
+            double liveLowest = currentOptions.stream()
+                    .filter(o -> o != null && o.getPrice() > 0)
+                    .mapToDouble(PriceOptionDto::getPrice)
+                    .min()
+                    .orElse(currentLowest);
+            currentLowest = round(liveLowest);
+        }
+
+        double historicalLowest = history.stream().mapToDouble(PriceHistoryPointDto::getLowestPrice).min().orElse(currentLowest);
+        historicalLowest = Math.min(historicalLowest, currentLowest);
+        double historicalHighest = history.stream().mapToDouble(PriceHistoryPointDto::getLowestPrice).max().orElse(currentLowest);
+        historicalHighest = Math.max(historicalHighest, currentLowest);
+
+        if (history.size() < 2) {
+            return new PriceTrendDto(
+                    round(currentLowest),
+                    round(historicalLowest),
+                    round(historicalHighest),
+                    round(currentLowest),
+                    0.0,
+                    0.0,
+                    false,
+                    "NEW",
+                    null,
+                    history.size(),
+                    history
+            );
+        }
+
+        double previousLowest = history.get(history.size() - 2).getLowestPrice();
+        double priorMin = history.subList(0, history.size() - 1).stream()
+                .mapToDouble(PriceHistoryPointDto::getLowestPrice)
+                .min()
+                .orElse(previousLowest);
+
+        double changeAmount = round(currentLowest - previousLowest);
+        double changePercent = previousLowest > 0
+                ? roundOneDecimal(((currentLowest - previousLowest) / previousLowest) * 100.0)
+                : 0.0;
+
+        boolean isLowestRecorded = (currentLowest <= priorMin + 0.01) && (currentLowest < historicalHighest - 0.01);
+
+        String direction;
+        if (changeAmount < -0.01) {
+            direction = "DOWN";
+        } else if (changeAmount > 0.01) {
+            direction = "UP";
+        } else {
+            direction = "STABLE";
+        }
+
+        String alertMessage = null;
+        if (isLowestRecorded) {
+            if (currentLowest < priorMin - 0.01) {
+                double dropFromPrior = round(priorMin - currentLowest);
+                double pctFromPrior = priorMin > 0 ? roundOneDecimal((dropFromPrior / priorMin) * 100.0) : 0.0;
+                alertMessage = String.format("New lowest recorded price! ₹%.0f (down ₹%.0f / %.1f%%)", currentLowest, dropFromPrior, pctFromPrior);
+            } else {
+                alertMessage = String.format("At lowest recorded price ₹%.0f (down from ₹%.0f peak)", currentLowest, historicalHighest);
+            }
+        } else if ("DOWN".equals(direction)) {
+            alertMessage = String.format("Price dropped ₹%.0f (%.1f%%) vs last snapshot", Math.abs(changeAmount), Math.abs(changePercent));
+        }
+
+        return new PriceTrendDto(
+                round(currentLowest),
+                round(historicalLowest),
+                round(historicalHighest),
+                round(previousLowest),
+                changeAmount,
+                changePercent,
+                isLowestRecorded,
+                direction,
+                alertMessage,
+                history.size(),
+                history
+        );
+    }
+
+    private List<PriceHistoryPointDto> buildHistoryPoints(List<PriceCache> rows, List<PriceOptionDto> currentOptions) {
+        List<PriceHistoryPointDto> points = new ArrayList<>();
+        if (rows != null && !rows.isEmpty()) {
+            List<PriceCache> sorted = rows.stream()
+                    .filter(r -> r != null && r.getPrice() > 0)
+                    .sorted(Comparator.comparing(r -> r.getFetchedAt() != null ? r.getFetchedAt() : LocalDateTime.MIN))
+                    .collect(Collectors.toList());
+
+            List<List<PriceCache>> buckets = new ArrayList<>();
+            LocalDateTime bucketStart = null;
+            List<PriceCache> currentBucket = null;
+
+            for (PriceCache row : sorted) {
+                LocalDateTime ts = row.getFetchedAt() != null ? row.getFetchedAt() : LocalDateTime.now();
+                if (currentBucket == null || ChronoUnit.SECONDS.between(bucketStart, ts) > 2) {
+                    bucketStart = ts;
+                    currentBucket = new ArrayList<>();
+                    buckets.add(currentBucket);
+                }
+                currentBucket.add(row);
+            }
+
+            LocalDate today = LocalDate.now();
+            for (List<PriceCache> bucket : buckets) {
+                PriceCache minEntry = bucket.stream()
+                        .min(Comparator.comparingDouble(PriceCache::getPrice))
+                        .orElse(bucket.get(0));
+                double avg = bucket.stream().mapToDouble(PriceCache::getPrice).average().orElse(minEntry.getPrice());
+                LocalDateTime ts = minEntry.getFetchedAt() != null ? minEntry.getFetchedAt() : LocalDateTime.now();
+                String label = ts.toLocalDate().equals(today)
+                        ? "Today " + ts.format(HISTORY_TIME_FORMAT)
+                        : ts.format(HISTORY_DAY_FORMAT);
+                points.add(new PriceHistoryPointDto(
+                        ts.toString(),
+                        label,
+                        round(minEntry.getPrice()),
+                        round(avg),
+                        minEntry.getSite()
+                ));
+            }
+        }
+
+        if (points.isEmpty() && currentOptions != null && !currentOptions.isEmpty()) {
+            PriceOptionDto minOpt = currentOptions.stream()
+                    .filter(o -> o != null && o.getPrice() > 0)
+                    .min(Comparator.comparingDouble(PriceOptionDto::getPrice))
+                    .orElse(null);
+            if (minOpt != null) {
+                double avg = currentOptions.stream()
+                        .filter(o -> o != null && o.getPrice() > 0)
+                        .mapToDouble(PriceOptionDto::getPrice)
+                        .average()
+                        .orElse(minOpt.getPrice());
+                LocalDateTime now = LocalDateTime.now();
+                points.add(new PriceHistoryPointDto(
+                        now.toString(),
+                        "Today " + now.format(HISTORY_TIME_FORMAT),
+                        round(minOpt.getPrice()),
+                        round(avg),
+                        minOpt.getSite()
+                ));
+            }
+        }
+        return points;
+    }
+
+    public PriceAlertResponse createOrUpdateAlert(PriceAlertRequest request) {
+        if (priceAlertRepository == null) {
+            throw new IllegalStateException("PriceAlertRepository is not configured");
+        }
+        if (request == null || request.getProductQuery() == null || request.getProductQuery().isBlank()) {
+            throw new IllegalArgumentException("Product query is required to track price alerts");
+        }
+
+        String product = request.getProductQuery().trim();
+        String pincode = (request.getPincode() != null && !request.getPincode().isBlank()) ? request.getPincode().trim() : null;
+        String location = (request.getLocation() != null && !request.getLocation().isBlank()) ? request.getLocation().trim() : null;
+
+        PriceTrendDto trend = computePriceTrend(product, pincode, List.of());
+        double currentPrice = (request.getCurrentPrice() != null && request.getCurrentPrice() > 0)
+                ? round(request.getCurrentPrice())
+                : trend.getCurrentLowestPrice();
+
+        String bestSite = request.getBestSite();
+        if ((bestSite == null || bestSite.isBlank()) && trend.getHistory() != null && !trend.getHistory().isEmpty()) {
+            bestSite = trend.getHistory().get(trend.getHistory().size() - 1).getBestSite();
+        }
+
+        if (currentPrice <= 0) {
+            List<ProductCompareResponse> fetched = comparePrices(List.of(product), pincode, location, false);
+            if (!fetched.isEmpty() && fetched.get(0).getOptions() != null && !fetched.get(0).getOptions().isEmpty()) {
+                PriceOptionDto cheapest = fetched.get(0).getOptions().stream()
+                        .filter(o -> o != null && o.getPrice() > 0)
+                        .min(Comparator.comparingDouble(PriceOptionDto::getPrice))
+                        .orElse(null);
+                if (cheapest != null) {
+                    currentPrice = round(cheapest.getPrice());
+                    bestSite = cheapest.getSite();
+                }
+                if (fetched.get(0).getPriceTrend() != null) {
+                    trend = fetched.get(0).getPriceTrend();
+                }
+            }
+        }
+
+        final double resolvedPrice = currentPrice;
+        final String resolvedBestSite = bestSite;
+        final PriceTrendDto resolvedTrend = trend;
+
+        Optional<PriceAlert> existingOpt = (pincode != null)
+                ? priceAlertRepository.findFirstByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndActiveTrue(product, pincode)
+                : priceAlertRepository.findFirstByProductQueryIgnoreCaseAndPincodeIsNullAndActiveTrue(product);
+
+        PriceAlert alert = existingOpt.orElseGet(() -> new PriceAlert(
+                product,
+                pincode,
+                location,
+                request.getTargetPrice(),
+                resolvedPrice > 0 ? resolvedPrice : null,
+                resolvedTrend.getHistoricalLowestPrice() > 0 ? resolvedTrend.getHistoricalLowestPrice() : (resolvedPrice > 0 ? resolvedPrice : null),
+                resolvedPrice > 0 ? resolvedPrice : null,
+                resolvedBestSite
+        ));
+
+        if (request.getTargetPrice() != null) {
+            alert.setTargetPrice(request.getTargetPrice());
+        }
+        if (location != null) {
+            alert.setLocation(location);
+        }
+        if (currentPrice > 0) {
+            alert.setLastCheckedPrice(currentPrice);
+            if (alert.getBaselinePrice() == null || alert.getBaselinePrice() <= 0) {
+                alert.setBaselinePrice(currentPrice);
+            }
+            double prevLowest = alert.getLowestSeenPrice() != null && alert.getLowestSeenPrice() > 0
+                    ? alert.getLowestSeenPrice()
+                    : currentPrice;
+            double historicalMin = trend.getHistoricalLowestPrice() > 0 ? trend.getHistoricalLowestPrice() : currentPrice;
+            alert.setLowestSeenPrice(round(Math.min(prevLowest, Math.min(currentPrice, historicalMin))));
+        }
+        if (bestSite != null && !bestSite.isBlank()) {
+            alert.setBestSite(bestSite);
+        }
+        alert.setActive(true);
+        alert.setLastCheckedAt(LocalDateTime.now());
+        evaluateAlertTrigger(alert, trend);
+
+        PriceAlert saved = priceAlertRepository.save(alert);
+        return toAlertResponse(saved, trend);
+    }
+
+    public List<PriceAlertResponse> getActiveAlerts() {
+        if (priceAlertRepository == null) {
+            return List.of();
+        }
+        return priceAlertRepository.findByActiveTrueOrderByCreatedAtDesc().stream()
+                .map(alert -> {
+                    PriceTrendDto trend = computePriceTrend(alert.getProductQuery(), alert.getPincode(), List.of());
+                    evaluateAlertTrigger(alert, trend);
+                    return toAlertResponse(alert, trend);
+                })
+                .collect(Collectors.toList());
+    }
+
+    public void deleteAlert(Long id) {
+        if (priceAlertRepository == null || id == null) {
+            return;
+        }
+        priceAlertRepository.findById(id).ifPresent(priceAlertRepository::delete);
+    }
+
+    public List<PriceAlertResponse> checkAllAlerts() {
+        if (priceAlertRepository == null) {
+            return List.of();
+        }
+        List<PriceAlert> activeAlerts = priceAlertRepository.findByActiveTrueOrderByCreatedAtDesc();
+        List<PriceAlertResponse> responses = new ArrayList<>();
+
+        for (PriceAlert alert : activeAlerts) {
+            List<ProductCompareResponse> refreshed = comparePrices(
+                    List.of(alert.getProductQuery()),
+                    alert.getPincode(),
+                    alert.getLocation(),
+                    true
+            );
+            PriceTrendDto trend = !refreshed.isEmpty() && refreshed.get(0).getPriceTrend() != null
+                    ? refreshed.get(0).getPriceTrend()
+                    : computePriceTrend(alert.getProductQuery(), alert.getPincode(), List.of());
+
+            PriceAlert updated = priceAlertRepository.findById(alert.getId()).orElse(alert);
+            evaluateAlertTrigger(updated, trend);
+            updated = priceAlertRepository.save(updated);
+            responses.add(toAlertResponse(updated, trend));
+        }
+
+        return responses;
+    }
+
+    private void syncActiveAlert(String product, String pincode, String location, List<PriceOptionDto> options, PriceTrendDto trend) {
+        if (priceAlertRepository == null || options == null || options.isEmpty()) {
+            return;
+        }
+        try {
+            String normalizedPincode = (pincode != null && !pincode.isBlank()) ? pincode.trim() : null;
+            Optional<PriceAlert> optAlert = normalizedPincode != null
+                    ? priceAlertRepository.findFirstByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndActiveTrue(product, normalizedPincode)
+                    : priceAlertRepository.findFirstByProductQueryIgnoreCaseAndPincodeIsNullAndActiveTrue(product);
+            if (optAlert.isEmpty()) {
+                return;
+            }
+
+            PriceOptionDto cheapest = options.stream()
+                    .filter(o -> o != null && o.getPrice() > 0)
+                    .min(Comparator.comparingDouble(PriceOptionDto::getPrice))
+                    .orElse(null);
+            if (cheapest == null) {
+                return;
+            }
+
+            PriceAlert alert = optAlert.get();
+            alert.setLastCheckedPrice(round(cheapest.getPrice()));
+            alert.setBestSite(cheapest.getSite());
+            if (location != null && !location.isBlank()) {
+                alert.setLocation(location.trim());
+            }
+            if (alert.getLowestSeenPrice() == null || cheapest.getPrice() < alert.getLowestSeenPrice()) {
+                alert.setLowestSeenPrice(round(cheapest.getPrice()));
+            }
+            alert.setLastCheckedAt(LocalDateTime.now());
+            evaluateAlertTrigger(alert, trend);
+            priceAlertRepository.save(alert);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String evaluateAlertTrigger(PriceAlert alert, PriceTrendDto trend) {
+        Double current = alert.getLastCheckedPrice();
+        if ((current == null || current <= 0) && trend != null && trend.getCurrentLowestPrice() > 0) {
+            current = trend.getCurrentLowestPrice();
+            alert.setLastCheckedPrice(current);
+        }
+        boolean lowestRecorded = trend != null && Boolean.TRUE.equals(trend.getIsLowestRecordedPrice());
+
+        if (current != null && alert.getTargetPrice() != null && current <= alert.getTargetPrice() + 0.01) {
+            alert.setTriggered(true);
+            return String.format("Target hit! ₹%.0f ≤ ₹%.0f target", current, alert.getTargetPrice());
+        }
+        if (lowestRecorded) {
+            alert.setTriggered(true);
+            return trend.getAlertMessage() != null ? trend.getAlertMessage() : "At lowest recorded price";
+        }
+        if (current != null && alert.getBaselinePrice() != null && current < alert.getBaselinePrice() - 0.01) {
+            alert.setTriggered(true);
+            double diff = round(alert.getBaselinePrice() - current);
+            return String.format("Dropped ₹%.0f since you started tracking", diff);
+        }
+
+        alert.setTriggered(false);
+        return null;
+    }
+
+    private PriceAlertResponse toAlertResponse(PriceAlert alert, PriceTrendDto trend) {
+        PriceAlertResponse dto = new PriceAlertResponse();
+        dto.setId(alert.getId());
+        dto.setProductQuery(alert.getProductQuery());
+        dto.setPincode(alert.getPincode());
+        dto.setLocation(alert.getLocation());
+        dto.setTargetPrice(alert.getTargetPrice());
+        dto.setBaselinePrice(alert.getBaselinePrice());
+        dto.setLowestSeenPrice(alert.getLowestSeenPrice());
+        dto.setLastCheckedPrice(alert.getLastCheckedPrice());
+        dto.setBestSite(alert.getBestSite());
+        dto.setActive(alert.getActive());
+        dto.setTriggered(alert.getTriggered());
+        dto.setIsLowestRecordedPrice(trend != null && Boolean.TRUE.equals(trend.getIsLowestRecordedPrice()));
+        dto.setAlertReason(evaluateAlertTrigger(alert, trend));
+        dto.setCreatedAt(alert.getCreatedAt());
+        dto.setLastCheckedAt(alert.getLastCheckedAt());
+        dto.setPriceTrend(trend);
+        return dto;
+    }
+
+    private double roundOneDecimal(double val) {
+        return Math.round(val * 10.0) / 10.0;
     }
 
     private List<PriceOptionDto> fetchLivePricesFromGemini(String product, String pincode, String location) {

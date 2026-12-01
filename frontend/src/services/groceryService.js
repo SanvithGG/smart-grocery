@@ -132,6 +132,32 @@ export async function optimizeBasket(products) {
   return data
 }
 
+export async function getPriceHistory(product, pincode) {
+  const { data } = await api.get('/api/price-compare/history', {
+    params: { product, pincode },
+  })
+  return data
+}
+
+export async function getPriceAlerts() {
+  const { data } = await api.get('/api/price-compare/alerts')
+  return data
+}
+
+export async function createPriceAlert(payload) {
+  const { data } = await api.post('/api/price-compare/alerts', payload)
+  return data
+}
+
+export async function deletePriceAlert(id) {
+  await api.delete(`/api/price-compare/alerts/${id}`)
+}
+
+export async function checkPriceAlerts() {
+  const { data } = await api.post('/api/price-compare/alerts/check')
+  return data
+}
+
 export async function scanGroceryPhoto(file) {
   const formData = new FormData()
   formData.append('file', file)

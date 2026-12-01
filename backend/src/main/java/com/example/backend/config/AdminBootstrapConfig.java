@@ -197,4 +197,95 @@ public class AdminBootstrapConfig {
             }
         };
     }
+
+    @Bean
+    public CommandLineRunner seedPriceHistory(
+            com.example.backend.repository.PriceCacheRepository priceCacheRepository,
+            com.example.backend.repository.PriceAlertRepository priceAlertRepository
+    ) {
+        return args -> {
+            try {
+                String defaultPincode = "560038";
+                String defaultLocation = "Indiranagar, Bangalore";
+
+                if (priceCacheRepository.count() == 0) {
+                    java.time.LocalDateTime now = java.time.LocalDateTime.now();
+
+                    // Amul Milk 1L: declining trend so live price (₹66) triggers New Lowest Recorded Price
+                    seedSnapshotBatch(priceCacheRepository, "Amul Milk 1L", defaultPincode, defaultLocation, now.minusDays(10), 72.0, 74.0, 73.0, 76.0);
+                    seedSnapshotBatch(priceCacheRepository, "Amul Milk 1L", defaultPincode, defaultLocation, now.minusDays(7), 70.0, 72.0, 71.0, 75.0);
+                    seedSnapshotBatch(priceCacheRepository, "Amul Milk 1L", defaultPincode, defaultLocation, now.minusDays(4), 68.0, 70.0, 69.0, 74.0);
+                    seedSnapshotBatch(priceCacheRepository, "Amul Milk 1L", defaultPincode, defaultLocation, now.minusDays(1), 68.0, 69.0, 67.0, 73.0);
+
+                    // Eggs 6 pack: peaked earlier, live price (₹48) matches all-time recorded low
+                    seedSnapshotBatch(priceCacheRepository, "Eggs 6 pack", defaultPincode, defaultLocation, now.minusDays(10), 54.0, 56.0, 55.0, 58.0);
+                    seedSnapshotBatch(priceCacheRepository, "Eggs 6 pack", defaultPincode, defaultLocation, now.minusDays(7), 51.0, 54.0, 52.0, 56.0);
+                    seedSnapshotBatch(priceCacheRepository, "Eggs 6 pack", defaultPincode, defaultLocation, now.minusDays(4), 48.0, 53.0, 50.0, 55.0);
+                    seedSnapshotBatch(priceCacheRepository, "Eggs 6 pack", defaultPincode, defaultLocation, now.minusDays(1), 49.0, 52.0, 50.0, 55.0);
+
+                    // Whole Wheat Bread: realistic fluctuations around fallback price
+                    double breadBase = 120.0 + (Math.abs("Whole Wheat Bread".hashCode()) % 180);
+                    double breadLowest = Math.max(breadBase - 4.0, 40.0);
+                    seedSnapshotBatch(priceCacheRepository, "Whole Wheat Bread", defaultPincode, defaultLocation, now.minusDays(10), breadBase + 2, breadBase + 7, breadBase + 4, breadLowest - 2);
+                    seedSnapshotBatch(priceCacheRepository, "Whole Wheat Bread", defaultPincode, defaultLocation, now.minusDays(7), breadBase + 5, breadBase + 9, breadBase + 6, breadLowest + 4);
+                    seedSnapshotBatch(priceCacheRepository, "Whole Wheat Bread", defaultPincode, defaultLocation, now.minusDays(4), breadBase + 3, breadBase + 6, breadBase + 5, breadLowest + 2);
+                    seedSnapshotBatch(priceCacheRepository, "Whole Wheat Bread", defaultPincode, defaultLocation, now.minusDays(1), breadBase + 1, breadBase + 5, breadBase + 3, breadLowest - 1);
+                }
+
+                if (priceAlertRepository.count() == 0) {
+                    com.example.backend.entity.PriceAlert milkAlert = new com.example.backend.entity.PriceAlert(
+                            "Amul Milk 1L", defaultPincode, defaultLocation, 68.0, 72.0, 66.0, 66.0, "Blinkit"
+                    );
+                    milkAlert.setTriggered(true);
+                    priceAlertRepository.save(milkAlert);
+
+                    com.example.backend.entity.PriceAlert eggsAlert = new com.example.backend.entity.PriceAlert(
+                            "Eggs 6 pack", defaultPincode, defaultLocation, 50.0, 54.0, 48.0, 48.0, "Blinkit"
+                    );
+                    eggsAlert.setTriggered(true);
+                    priceAlertRepository.save(eggsAlert);
+                }
+            } catch (Exception ignored) {
+            }
+        };
+    }
+
+    private void seedSnapshotBatch(
+            com.example.backend.repository.PriceCacheRepository repo,
+            String productQuery,
+            String pincode,
+            String location,
+            java.time.LocalDateTime fetchedAt,
+            double blinkitPrice,
+            double swiggyPrice,
+            double zeptoPrice,
+            double amazonPrice
+    ) {
+        double minPrice = Math.min(Math.min(blinkitPrice, swiggyPrice), Math.min(zeptoPrice, amazonPrice));
+        java.util.List<Object[]> entries = java.util.List.of(
+                new Object[]{"Blinkit", blinkitPrice},
+                new Object[]{"Swiggy Instamart", swiggyPrice},
+                new Object[]{"Zepto", zeptoPrice},
+                new Object[]{"Amazon India", amazonPrice}
+        );
+        for (Object[] entry : entries) {
+            String site = (String) entry[0];
+            double price = (Double) entry[1];
+            com.example.backend.entity.PriceCache cache = new com.example.backend.entity.PriceCache(
+                    productQuery,
+                    site,
+                    price,
+                    productQuery,
+                    null,
+                    4.6,
+                    true,
+                    Math.abs(price - minPrice) < 0.01,
+                    null,
+                    pincode,
+                    location
+            );
+            cache.setFetchedAt(fetchedAt);
+            repo.save(cache);
+        }
+    }
 }

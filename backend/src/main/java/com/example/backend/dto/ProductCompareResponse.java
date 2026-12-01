@@ -9,6 +9,7 @@ public class ProductCompareResponse {
     private List<PriceOptionDto> options;
     private String pincode;
     private String location;
+    private PriceTrendDto priceTrend;
 
     public ProductCompareResponse() {
     }
@@ -70,5 +71,13 @@ public class ProductCompareResponse {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public PriceTrendDto getPriceTrend() {
+        return priceTrend;
+    }
+
+    public void setPriceTrend(PriceTrendDto priceTrend) {
+        this.priceTrend = priceTrend;
     }
 }

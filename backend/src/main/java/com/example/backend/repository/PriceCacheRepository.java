@@ -14,6 +14,10 @@ public interface PriceCacheRepository extends JpaRepository<PriceCache, Long> {
 
     List<PriceCache> findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(String productQuery, String pincode, LocalDateTime cutoff);
 
+    List<PriceCache> findByProductQueryIgnoreCaseOrderByFetchedAtAsc(String productQuery);
+
+    List<PriceCache> findByProductQueryIgnoreCaseAndPincodeIgnoreCaseOrderByFetchedAtAsc(String productQuery, String pincode);
+
     void deleteByProductQueryIgnoreCase(String productQuery);
 
     void deleteByProductQueryIgnoreCaseAndPincodeIgnoreCase(String productQuery, String pincode);

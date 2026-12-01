@@ -6,7 +6,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "price_cache", indexes = {
     @Index(name = "idx_product_query", columnList = "productQuery"),
-    @Index(name = "idx_product_pincode", columnList = "productQuery,pincode")
+    @Index(name = "idx_product_pincode", columnList = "productQuery,pincode"),
+    @Index(name = "idx_product_fetched_at", columnList = "productQuery,fetchedAt")
 })
 public class PriceCache {
 
