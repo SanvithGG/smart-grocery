@@ -207,6 +207,7 @@ function AdminShell({ workspace = "admin" }) {
             <button
               type="button"
               aria-label="Open account"
+              aria-expanded={accountOpen}
               onClick={() => setAccountOpen((current) => !current)}
               className={`admin-avatar-button ${accountOpen ? "admin-avatar-button-active" : ""}`}
             >
@@ -217,8 +218,8 @@ function AdminShell({ workspace = "admin" }) {
             </button>
 
             {accountOpen && (
-              <div className="admin-account-panel absolute right-0 top-16 z-50 w-88 rounded-4xl p-4 shadow-[0_24px_80px_rgba(15,23,42,0.24)] backdrop-blur">
-                <div className="rounded-[28px] px-5 py-5 text-center">
+              <div className="admin-account-panel absolute right-0 top-16 z-50 w-[min(20rem,calc(100vw-2rem))] rounded-2xl p-4 shadow-lg backdrop-blur">
+                <div className="rounded-xl px-5 py-5 text-center">
                   <p className="text-sm font-medium text-slate-500">
                     {accountLabel}
                   </p>
@@ -229,9 +230,9 @@ function AdminShell({ workspace = "admin" }) {
                       </span>
                     </span>
                   </div>
-                  <h3 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">
+                  <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-950">
                     Hi, {accountLabel}!
-                  </h3>
+                  </h2>
                   <p className="mt-2 text-sm text-slate-500">
                     {workspaceDescription}
                   </p>

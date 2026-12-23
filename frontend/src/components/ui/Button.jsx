@@ -1,5 +1,5 @@
 const baseClasses =
-  'inline-flex items-center justify-center gap-2 rounded-lg border font-semibold transition duration-150 ease-out focus:outline-none focus:ring-2 focus:ring-sky-200 disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex items-center justify-center gap-2 rounded-lg border font-semibold transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100'
 
 const variantClasses = {
   primary: 'border-slate-950 bg-slate-950 text-white hover:bg-slate-800 hover:border-slate-800',

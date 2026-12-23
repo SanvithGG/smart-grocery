@@ -1,22 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
-  CircleUserRound,
   Eye,
   EyeOff,
   KeyRound,
   LockKeyhole,
   Mail,
+  ShoppingCart,
   UserRound,
 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
-import Input from '../components/ui/Input'
 import {
   login,
-  loginWithGoogle,
   register,
   requestPasswordReset,
   resetPassword,
@@ -32,44 +31,53 @@ const initialForm = {
 
 const authPageStyle = {
   background:
-    'radial-gradient(circle at top left, rgba(20,184,166,0.18), transparent 32%), linear-gradient(135deg, #f8fafc 0%, #ecfeff 42%, #fefce8 100%)',
+    'radial-gradient(circle at top left, rgba(20,184,166,0.14), transparent 32%), linear-gradient(135deg, #f8fafc 0%, #f1f5f9 55%, #fefce8 100%)',
 }
-
-const t = (text) => text
 
 function getPostLoginPath(role) {
   const normalizedRole = normalizeRole(role)
-
-  if (normalizedRole === 'SUPER_ADMIN') {
-    return '/super-admin'
-  }
-
-  if (normalizedRole === 'ADMIN') {
-    return '/admin'
-  }
-
-  if (normalizedRole === 'SELLER') {
-    return '/seller'
-  }
-
+  if (normalizedRole === 'SUPER_ADMIN') return '/super-admin'
+  if (normalizedRole === 'ADMIN') return '/admin'
+  if (normalizedRole === 'SELLER') return '/seller'
   return '/'
+}
+
+function AuthField({ icon: Icon, label, trailing, inputClassName = '', ...props }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
+      <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 transition-[border-color,background-color] duration-150 focus-within:border-slate-900 focus-within:bg-white">
+        {Icon && <Icon className="h-4.5 w-4.5 shrink-0 text-slate-500" aria-hidden="true" />}
+        <input
+          className={`min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-500 disabled:opacity-60 ${inputClassName}`}
+          {...props}
+        />
+        {trailing}
+      </div>
+    </label>
+  )
 }
 
 function AuthPage({ mode }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const isLogin = mode === 'login'
   const isForgotPassword = mode === 'forgot-password'
   const [form, setForm] = useState(initialForm)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+  const [success, setSuccess] = useState(location.state?.notice || '')
   const [loading, setLoading] = useState(false)
   const [resetRequested, setResetRequested] = useState(false)
-  const [googleLoading, setGoogleLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const googleButtonRef = useRef(null)
-  const googleClientId =
-    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-    '651753902616-0hh905k6l498q9dsc0qog0r4lkm5bt0b.apps.googleusercontent.com'
+  const redirectTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        window.clearTimeout(redirectTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -84,73 +92,6 @@ function AuthPage({ mode }) {
     setShowPassword(false)
   }
 
-  const handleGoogleCredential = useCallback(async (response) => {
-    if (!response?.credential) {
-      setError('Google login did not return a credential.')
-      return
-    }
-
-    setError('')
-    setGoogleLoading(true)
-
-    try {
-      const data = await loginWithGoogle(response.credential)
-      setSession(data)
-      navigate(getPostLoginPath(data.role))
-    } catch (requestError) {
-      setError(getApiErrorMessage(requestError, 'Google login failed. Check your setup and backend.'))
-    } finally {
-      setGoogleLoading(false)
-    }
-  }, [navigate])
-
-  useEffect(() => {
-    if (!googleClientId || !googleButtonRef.current) {
-      return undefined
-    }
-
-    let isMounted = true
-
-    const initializeGoogle = () => {
-      if (!isMounted || !window.google?.accounts?.id || !googleButtonRef.current) {
-        return
-      }
-
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: handleGoogleCredential,
-      })
-
-      googleButtonRef.current.replaceChildren()
-      window.google.accounts.id.renderButton(googleButtonRef.current, {
-        theme: 'outline',
-        size: 'large',
-        text: 'continue_with',
-        shape: 'rectangular',
-        width: googleButtonRef.current.offsetWidth || 360,
-      })
-    }
-
-    if (window.google?.accounts?.id) {
-      initializeGoogle()
-    } else {
-      const existingScript = document.querySelector('script[src="https://accounts.google.com/gsi/client"]')
-      const script = existingScript || document.createElement('script')
-      script.src = 'https://accounts.google.com/gsi/client'
-      script.async = true
-      script.defer = true
-      script.onload = initializeGoogle
-
-      if (!existingScript) {
-        document.body.appendChild(script)
-      }
-    }
-
-    return () => {
-      isMounted = false
-    }
-  }, [googleClientId, handleGoogleCredential])
-
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
@@ -162,195 +103,186 @@ function AuthPage({ mode }) {
         const data = await requestPasswordReset(form.username)
         setForm((current) => ({ ...current, resetToken: data.resetToken || '' }))
         setResetRequested(true)
-        setSuccess(data.message || 'Reset token generated. Enter a new password to continue.')
+        setSuccess(data.message || 'Reset code created. Enter a new password below.')
       } else if (isForgotPassword) {
         const message = await resetPassword({
           token: form.resetToken,
           newPassword: form.password,
         })
-        setSuccess(message || 'Password reset successfully. You can login now.')
-        setTimeout(() => navigate('/login'), 900)
+        setSuccess(message || 'Password updated. Redirecting to sign in...')
+        redirectTimerRef.current = window.setTimeout(() => navigate('/login'), 900)
       } else if (isLogin) {
         const data = await login({
           username: form.username,
           password: form.password,
         })
-
         setSession(data)
         navigate(getPostLoginPath(data.role))
       } else {
         await register(form)
-        navigate('/login')
+        navigate('/login', {
+          state: { notice: 'Account created! Sign in with your new credentials.' },
+        })
       }
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError, 'Request failed. Check your input and backend.'))
+      setError(getApiErrorMessage(requestError, 'Request failed. Please check your details and try again.'))
     } finally {
       setLoading(false)
     }
   }
 
-  const eyebrow = isForgotPassword ? 'Reset password' : isLogin ? 'Login' : 'Register'
   const title = isForgotPassword
     ? resetRequested
       ? 'Create a new password'
-      : 'Recover your account'
+      : 'Reset your password'
     : isLogin
       ? 'Welcome back'
       : 'Create your account'
   const description = isForgotPassword
     ? resetRequested
-      ? 'Use the reset token below and set a new password for your grocery workspace.'
-      : 'Enter your username or email to generate a temporary reset token.'
+      ? 'Use the code below to set a new password for your Smart Grocery account.'
+      : 'Enter your username or email and we will help you reset your password.'
     : isLogin
-      ? 'Sign in to open your grocery workspace.'
-      : 'Create an account to start tracking your groceries.'
+      ? 'Sign in to Smart Grocery to manage your kitchen and live price alerts.'
+      : 'Join Smart Grocery to track your pantry, buy queue, and live store deals.'
 
   return (
     <div className="min-h-screen px-4 py-8 text-slate-900 sm:px-6 lg:px-8" style={authPageStyle}>
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-3xl items-center justify-center">
-        <Card as="section" className="w-full rounded-xl border-slate-200 bg-white p-6 text-slate-900 shadow-[0_24px_70px_rgba(15,23,42,0.16)] sm:p-10">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.28em] text-emerald-700">
-                {eyebrow}
-              </p>
-              <h2 className="mt-4 text-3xl font-semibold tracking-tight">
-                {title}
-              </h2>
-              <p className="mt-3 max-w-sm text-sm leading-6 text-slate-500">
-                {description}
-              </p>
-            </div>
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-              <CircleUserRound className="h-6 w-6" />
-            </div>
+      <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center">
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <Link to="/" className="inline-flex items-center gap-2.5 rounded-lg">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-white">
+              <ShoppingCart className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+            </span>
+            <span className="text-[15px] font-bold tracking-tight text-slate-950">
+              Smart Grocery
+            </span>
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-950 transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to Home
+          </Link>
+        </div>
+
+        <Card as="section" className="w-full rounded-2xl border-slate-200 bg-white p-6 sm:p-8">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+              {title}
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {description}
+            </p>
           </div>
 
-          <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
-            <Input
-              label={isLogin || isForgotPassword ? 'Username or Email' : 'Username'}
+          <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+            <AuthField
+              icon={UserRound}
+              label={isLogin || isForgotPassword ? 'Username or email' : 'Username'}
               name="username"
+              autoComplete="username"
               value={form.username}
               onChange={handleChange}
               required
               disabled={isForgotPassword && resetRequested}
-              placeholder={isLogin || isForgotPassword ? 'Enter username or email' : 'Enter username'}
-              className="block"
-              inputClassName="pl-11"
+              placeholder={isLogin || isForgotPassword ? 'Enter username or email' : 'Choose a username'}
             />
-            <div className="pointer-events-none -mt-[66px] ml-3 flex h-11 w-5 items-center text-slate-400">
-              <UserRound className="h-5 w-5" />
-            </div>
 
             {!isLogin && !isForgotPassword && (
-              <>
-                <Input
-                  label="Email"
-                  name="email"
-                  type="email"
-                  value={form.email}
-                  onChange={handleChange}
-                  required
-                  placeholder="Enter email"
-                  className="block"
-                  inputClassName="pl-11"
-                />
-                <div className="pointer-events-none -mt-[66px] ml-3 flex h-11 w-5 items-center text-slate-400">
-                  <Mail className="h-5 w-5" />
-                </div>
-              </>
+              <AuthField
+                icon={Mail}
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={form.email}
+                onChange={handleChange}
+                required
+                placeholder="you@example.com"
+              />
             )}
 
             {isForgotPassword && resetRequested && (
-              <>
-                <Input
-                  label="Reset Token"
-                  name="resetToken"
-                  value={form.resetToken}
-                  onChange={handleChange}
-                  required
-                  placeholder="Paste reset token"
-                  className="block"
-                  inputClassName="pl-11"
-                />
-                <div className="pointer-events-none -mt-[66px] ml-3 flex h-11 w-5 items-center text-slate-400">
-                  <KeyRound className="h-5 w-5" />
-                </div>
-              </>
+              <AuthField
+                icon={KeyRound}
+                label="Reset code"
+                name="resetToken"
+                value={form.resetToken}
+                onChange={handleChange}
+                required
+                placeholder="Paste reset code"
+              />
             )}
 
             {(!isForgotPassword || resetRequested) && (
-              <label className="block">
-                <span className="mb-2 block text-sm font-medium text-slate-700">
-                  {isForgotPassword ? 'New Password' : 'Password'}
-                </span>
-                <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-100">
-                  <LockKeyhole className="h-5 w-5 text-slate-400" />
-                  <input
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={form.password}
-                    onChange={handleChange}
-                    className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm outline-none"
-                    placeholder={isForgotPassword ? 'Enter new password' : 'Enter password'}
-                    required
-                    minLength={8}
-                  />
+              <AuthField
+                icon={LockKeyhole}
+                label={isForgotPassword ? 'New password' : 'Password'}
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                value={form.password}
+                onChange={handleChange}
+                placeholder={isForgotPassword ? 'At least 8 characters' : 'Enter password'}
+                required
+                minLength={isLogin ? undefined : 8}
+                trailing={
                   <button
                     type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="ml-2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none"
-                    title={showPassword ? 'Hide password' : 'Show password'}
+                    className="ml-1 rounded-md p-1.5 text-slate-500 transition-[transform,background-color,color] duration-150 hover:bg-slate-100 hover:text-slate-800 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                   >
                     {showPassword ? (
-                      <EyeOff className="h-5 w-5" />
+                      <EyeOff className="h-4.5 w-4.5" aria-hidden="true" />
                     ) : (
-                      <Eye className="h-5 w-5" />
+                      <Eye className="h-4.5 w-4.5" aria-hidden="true" />
                     )}
                   </button>
-                </div>
-              </label>
+                }
+              />
             )}
 
             {error && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800">
                 {error}
               </div>
             )}
 
             {success && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
                 {success}
               </div>
             )}
 
-            <Button type="submit" variant="primary" size="lg" fullWidth disabled={loading || googleLoading} className="rounded-lg shadow-lg shadow-slate-950/15 hover:border-emerald-700 hover:bg-emerald-700">
+            <Button type="submit" variant="primary" size="lg" fullWidth disabled={loading}>
               <span>
                 {loading
                   ? 'Please wait...'
                   : isForgotPassword
                     ? resetRequested
-                      ? 'Reset Password'
-                      : 'Generate Reset Token'
+                      ? 'Update password'
+                      : 'Send reset code'
                     : isLogin
-                      ? 'Enter Workspace'
+                      ? 'Sign in'
                       : 'Create account'}
               </span>
-              {!loading && <ArrowRight className="h-4 w-4" />}
+              {!loading && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
             </Button>
           </form>
 
-          {/* Google Login disabled */}
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
             <p>
               {isLogin ? 'Need an account?' : 'Already have an account?'}{' '}
               <Link
                 to={isLogin ? '/register' : '/login'}
                 onClick={handleModeSwitch}
-                className="font-semibold text-emerald-700 hover:text-emerald-800"
+                className="font-semibold text-slate-950 underline underline-offset-4 decoration-slate-300 hover:decoration-slate-950"
               >
-                {isLogin ? 'Register here' : 'Login here'}
+                {isLogin ? 'Register' : 'Sign in'}
               </Link>
             </p>
 
@@ -358,9 +290,9 @@ function AuthPage({ mode }) {
               <Link
                 to="/forgot-password"
                 onClick={handleModeSwitch}
-                className="font-semibold text-slate-600 hover:text-emerald-700"
+                className="font-semibold text-slate-600 hover:text-slate-950"
               >
-                {t('Forgot password?')}
+                Forgot password?
               </Link>
             )}
           </div>

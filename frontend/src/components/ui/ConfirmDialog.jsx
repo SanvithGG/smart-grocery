@@ -15,8 +15,10 @@ function ConfirmDialog({
   return (
     <Modal
       open={open}
+      role="alertdialog"
       title={title}
       description={description}
+      showCloseButton={!busy}
       onClose={busy ? undefined : onClose}
       footer={
         <>

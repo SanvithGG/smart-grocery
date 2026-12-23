@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Search, Tag, Filter, Trash2, CheckCircle, Package } from 'lucide-react'
+import { Search, Tag, Trash2, Package } from 'lucide-react'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -64,7 +64,7 @@ function InventoryPage() {
 
       try {
         const [itemsData, categoriesData] = await Promise.all([
-          getGroceries(),
+          getGroceries({ purchased: true }),
           getCategories(),
         ])
 
@@ -184,25 +184,27 @@ function InventoryPage() {
             </h2>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="relative">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
               <Input
                 name="search"
+                aria-label="Search inventory"
                 value={filters.search}
                 onChange={handleFilterChange}
-                placeholder="Search"
-                inputClassName="py-3 pl-9 pr-4"
+                placeholder="Search inventory..."
+                inputClassName="py-2.5 pl-9 pr-4"
               />
             </div>
             <div className="relative">
-              <Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Tag size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" aria-hidden="true" />
               <Input
                 as="select"
                 name="category"
+                aria-label="Filter by category"
                 value={filters.category}
                 onChange={handleFilterChange}
-                inputClassName="py-3 pl-9 pr-4"
+                inputClassName="py-2.5 pl-9 pr-4"
               >
                 <option value="">All Categories</option>
                 {categories.map((category) => (

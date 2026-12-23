@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Header from '../components/Header'
 import Sidebar from '../components/Sidebar'
 import { getSellerOrders, getSellerProducts } from '../services/sellerService'
+import { formatPrice } from '../utils/format'
 
 function RoleDashboardLayout({
   tone = 'light',
@@ -47,7 +48,8 @@ function RoleDashboardLayout({
               id: `order-${order.id}`,
               title: `New order: ${order.productName}`,
               message: `${order.customerName} ordered ${order.quantity} unit(s).`,
-              meta: order.totalPrice ? `Rs ${Math.round(order.totalPrice).toLocaleString('en-IN')}` : order.status,
+              meta: order.totalPrice ? formatPrice(order.totalPrice) : order.status,
+              target: '/seller/orders',
             })),
             ...products
               .filter((product) => product.active !== false && Number(product.stock) <= 3)
@@ -60,6 +62,7 @@ function RoleDashboardLayout({
                     title: `Out of stock: ${product.name}`,
                     message: `All stock has been bought!`,
                     meta: 'Sold Out',
+                    target: '/seller/products',
                   }
                 }
                 return {
@@ -67,6 +70,7 @@ function RoleDashboardLayout({
                   title: `Low stock: ${product.name}`,
                   message: `${product.name} has only ${product.stock} unit(s) left.`,
                   meta: product.category,
+                  target: '/seller/products',
                 }
               }),
           ].slice(0, 8),
@@ -139,11 +143,7 @@ function RoleDashboardLayout({
       >
         {!useTopNav && (
           <div className="min-w-0">
-            <div
-              className={`lg:fixed lg:bottom-5 lg:top-5 ${
-                sidebarCollapsed ? 'lg:w-[5.5rem]' : 'lg:w-[17rem]'
-              }`}
-            >
+            <div className="lg:sticky lg:top-5">
               <Sidebar
                 title={sidebarTitle}
                 subtitle={sidebarSubtitle}
@@ -172,7 +172,7 @@ function RoleDashboardLayout({
               notificationStorageKey={isSellerWorkspace ? 'seller-read-notification-ids' : undefined}
               onNotificationClick={
                 isSellerWorkspace
-                  ? () => navigate('/seller/orders')
+                  ? (notification) => navigate(notification?.target || '/seller/orders')
                   : undefined
               }
             />

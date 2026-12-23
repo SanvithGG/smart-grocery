@@ -3,7 +3,8 @@ import { createElement } from 'react'
 function Card({
   as = 'section',
   title,
-  eyebrow,
+  // eslint-disable-next-line no-unused-vars
+  eyebrow: _eyebrow, // retained in signature for backward compatibility; intentionally not rendered as a kicker
   description,
   actions,
   className = '',
@@ -14,7 +15,7 @@ function Card({
     as,
     {
       className: [
-        'rounded-lg border border-slate-200 bg-white p-5 shadow-sm',
+        'rounded-2xl border border-slate-200 bg-white p-5',
         className,
       ]
         .filter(Boolean)
@@ -22,21 +23,16 @@ function Card({
       ...props,
     },
     <>
-      {(eyebrow || title || description || actions) && (
+      {(title || description || actions) && (
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
-            {eyebrow && (
-              <p className='text-xs font-semibold uppercase text-sky-700'>
-                {eyebrow}
-              </p>
-            )}
-            {title && <h2 className='mt-1 text-2xl font-semibold text-slate-950'>{title}</h2>}
-            {description && <p className='mt-2 max-w-3xl text-sm text-slate-600'>{description}</p>}
+            {title && <h2 className='text-xl font-bold tracking-tight text-slate-950'>{title}</h2>}
+            {description && <p className='mt-1.5 max-w-3xl text-sm text-slate-600'>{description}</p>}
           </div>
           {actions}
         </div>
       )}
-      {children && <div className={eyebrow || title || description || actions ? 'mt-5' : ''}>{children}</div>}
+      {children && <div className={title || description || actions ? 'mt-5' : ''}>{children}</div>}
     </>,
   )
 }

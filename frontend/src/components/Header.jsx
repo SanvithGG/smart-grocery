@@ -91,23 +91,24 @@ function Header({
             <button
               type="button"
               aria-label="Notifications"
+              aria-expanded={notificationsOpen}
               onClick={() => setNotificationsOpen((current) => !current)}
               className={
                 isCyber
-                  ? 'relative flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-200 transition duration-200 hover:-translate-y-0.5 hover:bg-cyan-400/15'
-                  : 'relative flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-100 bg-slate-50 text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:bg-slate-100'
+                  ? 'relative flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-200 transition-[transform,background-color] duration-150 active:scale-[0.97] hover:bg-cyan-400/15'
+                  : 'relative flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-[transform,background-color] duration-150 active:scale-[0.97] hover:bg-slate-100'
               }
             >
-              <Bell className="h-5 w-5" />
+              <Bell className="h-5 w-5" aria-hidden="true" />
               {unreadNotifications.length > 0 && (
-                <span className="absolute -right-1 -top-1 animate-pulse rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                <span className="absolute -right-1 -top-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
                   {unreadNotifications.length}
                 </span>
               )}
             </button>
 
             {notificationsOpen && (
-              <div className="absolute right-0 top-16 z-50 w-88 animate-[popIn_0.2s_ease-out] rounded-4xl border border-white/70 bg-white/95 p-4 text-slate-900 shadow-[0_24px_80px_rgba(15,23,42,0.18)] backdrop-blur">
+              <div className="absolute right-0 top-14 z-50 w-[min(22rem,calc(100vw-2rem))] animate-[popIn_0.2s_ease-out] rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-lg">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.28em] text-sky-700">

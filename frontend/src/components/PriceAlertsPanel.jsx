@@ -77,13 +77,13 @@ export default function PriceAlertsPanel({
                         {alert.productQuery}
                       </h4>
                       {isAlertHot && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider">
-                          <Sparkles size={9} aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 text-white px-2 py-0.5 text-[11px] font-bold">
+                          <Sparkles size={10} aria-hidden="true" />
                           {alert.isLowestRecordedPrice ? 'Record Low' : 'Price Drop'}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
+                    <p className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
                       {alert.bestSite ? `${alert.bestSite} · ` : ''}
                       Now <strong className="text-slate-900">₹{alert.lastCheckedPrice ?? '—'}</strong>
                       {alert.targetPrice != null && (
@@ -101,18 +101,18 @@ export default function PriceAlertsPanel({
                       onClick={() => onQuickCompare?.(alert.productQuery)}
                       aria-label={`Compare prices for ${alert.productQuery}`}
                       title="Compare now"
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-sky-700 hover:bg-sky-50 transition cursor-pointer"
+                      className="p-2 rounded-lg text-slate-600 hover:text-sky-800 hover:bg-sky-50 transition-[transform,background-color,color] duration-150 active:scale-[0.97] cursor-pointer"
                     >
-                      <Search size={13} aria-hidden="true" />
+                      <Search size={14} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onDeleteAlert?.(alert.id)}
                       aria-label={`Stop tracking ${alert.productQuery}`}
                       title="Stop tracking"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                      className="p-2 rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-[transform,background-color,color] duration-150 active:scale-[0.97] cursor-pointer"
                     >
-                      <Trash2 size={13} aria-hidden="true" />
+                      <Trash2 size={14} aria-hidden="true" />
                     </button>
                   </div>
                 </div>

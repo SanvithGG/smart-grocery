@@ -1,24 +1,50 @@
+import { useId } from 'react'
+
 const shellClasses =
-  'w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition duration-150 ease-out focus:border-sky-500 focus:ring-2 focus:ring-sky-100'
+  'w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition-[border-color,background-color] duration-150 ease-[var(--ease-out)] focus:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-slate-900/20'
 
 function Input({
   as = 'input',
   label,
   error,
+  id: providedId,
   className = '',
   inputClassName = '',
   children,
   ...props
 }) {
+  const generatedId = useId()
+  const fieldId = providedId || generatedId
+  const errorId = `${fieldId}-error`
   const Field = as
 
   return (
-    <label className={['block', className].filter(Boolean).join(' ')}>
-      {label && <span className='mb-2 block text-sm font-medium text-slate-700'>{label}</span>}
-      <Field className={[shellClasses, inputClassName].filter(Boolean).join(' ')} {...props}>
+    <label htmlFor={fieldId} className={['block', className].filter(Boolean).join(' ')}>
+      {label && <span className='mb-1.5 block text-sm font-medium text-slate-700'>{label}</span>}
+      <Field
+        id={fieldId}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={[
+          shellClasses,
+          error ? 'border-rose-400 focus:border-rose-600' : '',
+          inputClassName,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        {...props}
+      >
         {children}
       </Field>
-      {error && <span className='mt-2 block animate-[fadeSlideIn_0.2s_ease-out] text-xs text-rose-600'>{error}</span>}
+      {error && (
+        <span
+          id={errorId}
+          role='alert'
+          className='mt-1.5 block animate-[fadeSlideIn_0.2s_ease-out] text-xs font-medium text-rose-700'
+        >
+          {error}
+        </span>
+      )}
     </label>
   )
 }

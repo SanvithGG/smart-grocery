@@ -17,6 +17,7 @@ import {
 } from '../services/groceryService'
 import { buildDashboardSmartInsights, findSellerMatchesForItem } from '../utils/smartSuggestions'
 import { getFallbackImage, resolveImageUrl } from '../utils/imageFallback'
+import { formatPrice } from '../utils/format'
 
 const t = (text) => text
 
@@ -139,7 +140,7 @@ function DashboardPage() {
       return
     }
 
-    if (failures.length === 5) {
+    if (failures.length === 6) {
       setError(
         getApiErrorMessage(
           failures[0].reason,
@@ -335,7 +336,7 @@ function DashboardPage() {
                       src={getFallbackImage(item.itemName, item.category)}
                       alt={item.itemName}
                       className="h-12 w-12 rounded-xl object-cover bg-white/60 border border-slate-200/50 shadow-sm"
-                      style={{ mixBlendMode: 'multiply' }}
+                      style={{ objectFit: 'cover' }}
                       onError={(e) => {
                         e.target.onerror = null
                         e.target.src = getFallbackImage(item.itemName, item.category)
@@ -386,7 +387,7 @@ function DashboardPage() {
                         src={resolveImageUrl(item.imageUrl, item.name, item.category)}
                         alt={item.name}
                         className="h-12 w-12 rounded-xl object-cover bg-white/10 border border-white/10 shadow-sm"
-                        style={{ mixBlendMode: 'multiply' }}
+                        style={{ objectFit: 'cover' }}
                         onError={(e) => {
                           e.target.onerror = null
                           e.target.src = getFallbackImage(item.name, item.category)
@@ -416,7 +417,7 @@ function DashboardPage() {
                           </p>
                         </div>
                         <Link
-                          to="/home"
+                          to="/"
                           className="rounded-full border border-emerald-300/40 bg-emerald-300/10 px-3 py-1 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-300/20"
                         >
                           {t('Open Marketplace')}
@@ -436,8 +437,8 @@ function DashboardPage() {
                             className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/10 px-3 py-2 text-sm"
                           >
                             <span className="font-semibold text-white">{product.name}</span>
-                            <span className="text-slate-300">
-                              {t('Rs')} {product.price} | {product.stock} {t('stock')}
+                            <span className="text-slate-300 tabular-nums">
+                              {formatPrice(product.price)} | {product.stock} {t('stock')}
                               {product.expiryDate ? ` | ${t('Expires')} ${formatExpiryDate(product.expiryDate)}` : ''}
                             </span>
                           </div>
@@ -474,7 +475,7 @@ function DashboardPage() {
                       src={resolveImageUrl(item.imageUrl, item.name, item.category)}
                       alt={item.name}
                       className="h-12 w-12 rounded-xl object-cover bg-white/60 border border-slate-200/50 shadow-sm"
-                      style={{ mixBlendMode: 'multiply' }}
+                      style={{ objectFit: 'cover' }}
                       onError={(e) => {
                         e.target.onerror = null
                         e.target.src = getFallbackImage(item.name, item.category)
@@ -527,7 +528,7 @@ function DashboardPage() {
                       src={getFallbackImage(alert.itemName, alert.category)}
                       alt={alert.itemName}
                       className="h-12 w-12 rounded-xl object-cover bg-white/60 border border-amber-200/50 shadow-sm"
-                      style={{ mixBlendMode: 'multiply' }}
+                      style={{ objectFit: 'cover' }}
                       onError={(e) => {
                         e.target.onerror = null
                         e.target.src = getFallbackImage(alert.itemName, alert.category)
@@ -585,7 +586,7 @@ function DashboardPage() {
                     src={resolveImageUrl(item.imageUrl, item.name, item.category)}
                     alt={item.name}
                     className="h-12 w-12 rounded-xl object-cover bg-white/60 border border-slate-200/50 shadow-sm"
-                    style={{ mixBlendMode: 'multiply' }}
+                    style={{ objectFit: 'cover' }}
                     onError={(e) => {
                       e.target.onerror = null
                       e.target.src = getFallbackImage(item.name, item.category)

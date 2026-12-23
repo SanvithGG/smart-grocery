@@ -151,6 +151,11 @@ export default function PhotoScanModal({ isOpen, onClose, onScanApplied }) {
   useEffect(() => {
     return () => {
       stopWebcam()
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl)
       }
@@ -290,9 +295,9 @@ export default function PhotoScanModal({ isOpen, onClose, onScanApplied }) {
               <ScanBarcode size={20} aria-hidden="true" />
             </div>
             <div>
-              <h1 id={titleId} className="text-lg font-bold leading-snug">
+              <h2 id={titleId} className="text-lg font-bold leading-snug">
                 Scan Product, Barcode or Kitchen Photo
-              </h1>
+              </h2>
               <p className="text-xs text-slate-300">
                 Gemini Vision identifies grocery items & brands and compares prices automatically
               </p>
@@ -312,15 +317,17 @@ export default function PhotoScanModal({ isOpen, onClose, onScanApplied }) {
         {/* Body */}
         <div className="p-6 space-y-5 overflow-y-auto">
           {/* Mode Switcher */}
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <div role="tablist" aria-label="Scanner input mode" className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'upload'}
               onClick={() => {
                 stopWebcam()
                 setWebcamError('')
                 setMode('upload')
               }}
-              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer ${
                 mode === 'upload'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -331,8 +338,10 @@ export default function PhotoScanModal({ isOpen, onClose, onScanApplied }) {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'webcam'}
               onClick={startWebcam}
-              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-[transform,background-color,color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer ${
                 mode === 'webcam'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'

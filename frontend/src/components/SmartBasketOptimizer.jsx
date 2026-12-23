@@ -11,21 +11,20 @@ import {
   Store,
   Clock,
   Info,
-  SlidersHorizontal,
-  Smartphone
+  SlidersHorizontal
 } from 'lucide-react'
 import { resolveStoreTargetUrl, isMobileDevice } from '../utils/deepLink'
 import StoreLogoBadge from './ui/StoreLogoBadge'
 
-// Canonical store delivery metadata
+// Canonical estimated store delivery metadata
 const STORE_DELIVERY_INFO = {
-  zepto: { name: 'Zepto', time: '⚡ 10 mins', threshold: 199, standardFee: 25 },
-  blinkit: { name: 'Blinkit', time: '🚀 12 mins', threshold: 199, standardFee: 25 },
-  swiggy: { name: 'Swiggy Instamart', time: '🛵 15 mins', threshold: 199, standardFee: 25 },
-  instamart: { name: 'Swiggy Instamart', time: '🛵 15 mins', threshold: 199, standardFee: 25 },
-  amazon: { name: 'Amazon India', time: '📦 Next-Day / 24h', threshold: 499, standardFee: 40 },
-  flipkart: { name: 'Flipkart Grocery', time: '🚚 Next-Day', threshold: 499, standardFee: 40 },
-  bigbasket: { name: 'BigBasket', time: '🛒 2 Hours / Slotted', threshold: 299, standardFee: 30 },
+  zepto: { name: 'Zepto', time: 'Est. 10 mins', threshold: 199, standardFee: 25 },
+  blinkit: { name: 'Blinkit', time: 'Est. 12 mins', threshold: 199, standardFee: 25 },
+  swiggy: { name: 'Swiggy Instamart', time: 'Est. 15 mins', threshold: 199, standardFee: 25 },
+  instamart: { name: 'Swiggy Instamart', time: 'Est. 15 mins', threshold: 199, standardFee: 25 },
+  amazon: { name: 'Amazon India', time: 'Est. 24h / Next-Day', threshold: 499, standardFee: 40 },
+  flipkart: { name: 'Flipkart Grocery', time: 'Est. Next-Day', threshold: 499, standardFee: 40 },
+  bigbasket: { name: 'BigBasket', time: 'Est. 2h / Slotted', threshold: 299, standardFee: 30 },
 }
 
 const getStoreInfo = (site) => {
@@ -36,7 +35,7 @@ const getStoreInfo = (site) => {
   if (s.includes('amazon')) return STORE_DELIVERY_INFO.amazon
   if (s.includes('flipkart')) return STORE_DELIVERY_INFO.flipkart
   if (s.includes('bigbasket')) return STORE_DELIVERY_INFO.bigbasket
-  return { name: site, time: '⏱️ Fast Delivery', threshold: 199, standardFee: 25 }
+  return { name: site, time: 'Est. Fast Delivery', threshold: 199, standardFee: 25 }
 }
 
 // uses resolveStoreTargetUrl from ../utils/deepLink

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { getGroceries, getSellerProducts, updateGrocery } from '../services/groceryService'
 import { findSellerMatchesForItem } from '../utils/smartSuggestions'
-import { Circle } from 'lucide-react'
+import { formatPrice } from '../utils/format'
+import { ShoppingBag } from 'lucide-react'
 import Button from './ui/Button'
+import { useToast } from './ui/toast'
 
 const LOW_STOCK_THRESHOLD = 1
 const EXPIRY_WARNING_DAYS = 3
@@ -25,9 +26,11 @@ const daysUntil = (expiryDateStr) => {
 }
 
 export default function ActionBoard() {
+  const toast = useToast()
   const [watchlist, setWatchlist] = useState([])
   const [sellerProducts, setSellerProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState(null)
 
   const loadData = async () => {
     try {
@@ -84,16 +87,20 @@ export default function ActionBoard() {
   }, [])
 
   const handleTogglePurchased = async (item) => {
+    setBusyId(item.id)
     try {
       await updateGrocery(item.id, {
         ...item,
         purchased: false,
         expiryDate: null,
       })
+      toast.success(`Moved ${item.name} to Buy Queue.`)
       loadData()
       window.dispatchEvent(new Event('grocery-data-changed'))
-    } catch (error) {
-      console.error('Could not update item status', error)
+    } catch {
+      toast.error('Could not move item to Buy Queue.')
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -170,11 +177,12 @@ export default function ActionBoard() {
                 <Button
                   type="button"
                   onClick={() => handleTogglePurchased(item)}
+                  disabled={busyId === item.id}
                   variant="secondary"
                   className="w-full justify-center bg-white/10 border-white/20 text-white hover:bg-white/20"
                 >
-                  <Circle size={14} className="text-white/50" />
-                  Send to Buy Queue
+                  <ShoppingBag size={14} className="text-white/75" aria-hidden="true" />
+                  {busyId === item.id ? 'Moving...' : 'Send to Buy Queue'}
                 </Button>
               </div>
 
@@ -197,8 +205,8 @@ export default function ActionBoard() {
                       className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/10 px-3 py-2 text-sm"
                     >
                       <span className="font-semibold text-white">{product.name}</span>
-                      <span className="text-slate-300">
-                        Rs {product.price} | {product.stock} stock
+                      <span className="text-slate-300 tabular-nums">
+                        {formatPrice(product.price)} | {product.stock} stock
                         {product.expiryDate ? ` | Expires ${formatExpiryDate(product.expiryDate)}` : ''}
                       </span>
                     </div>

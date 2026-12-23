@@ -5,6 +5,7 @@ import DashboardBarChart from '../../components/charts/DashboardBarChart'
 import ChartCard from '../../components/charts/ChartCard'
 import DashboardLineChart from '../../components/charts/DashboardLineChart'
 import Card from '../../components/ui/Card'
+import { SkeletonCard } from '../../components/ui/Skeleton'
 import SmartInsightCard from '../../components/ui/SmartInsightCard'
 import {
   getAdminDashboard,
@@ -21,6 +22,7 @@ function SuperAdminAnalyticsPage() {
   const [users, setUsers] = useState([])
   const [sellerProducts, setSellerProducts] = useState([])
   const [sellerOrders, setSellerOrders] = useState([])
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -40,6 +42,9 @@ function SuperAdminAnalyticsPage() {
       })
       .catch((requestError) => {
         setError(getApiErrorMessage(requestError, 'Unable to load superadmin analytics.'))
+      })
+      .finally(() => {
+        setLoading(false)
       })
   }, [])
 
@@ -82,49 +87,49 @@ function SuperAdminAnalyticsPage() {
   return (
     <div className="space-y-6">
       <Card
-        eyebrow="Super Admin Analytics"
         title="Global intelligence"
         description="Role mix, product movement, category distribution, and operational health."
       />
 
       {error && (
-        <div className="rounded-3xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       )}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => {
-          const StatIcon = stat.icon
+      {loading ? (
+        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, idx) => <SkeletonCard key={idx} />)}
+        </section>
+      ) : (
+        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {stats.map((stat) => {
+            const StatIcon = stat.icon
 
-          return (
-            <article key={stat.label} className="rounded-3xl border border-white/70 bg-white/85 p-5">
-              <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${stat.tone}`}>
-                <StatIcon className="h-5 w-5" />
-              </div>
-              <p className="mt-4 text-xs font-semibold uppercase tracking-[0.28em] text-slate-500">{stat.label}</p>
-              <p className="mt-3 text-4xl font-semibold text-slate-950">{stat.value}</p>
-            </article>
-          )
-        })}
-      </section>
+            return (
+              <article key={stat.label} className="rounded-2xl border border-slate-200 bg-white p-5">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.tone}`}>
+                  <StatIcon className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <p className="mt-4 text-sm font-medium text-slate-600">{stat.label}</p>
+                <p className="mt-1 text-3xl font-bold text-slate-950 tabular-nums">{stat.value}</p>
+              </article>
+            )
+          })}
+        </section>
+      )}
 
-      {superAdminInsights.length > 0 && (
-        <section className="rounded-4xl border border-white/70 bg-white/85 p-6 shadow-[0_15px_50px_rgba(15,23,42,0.08)]">
+      {!loading && superAdminInsights.length > 0 && (
+        <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.3em] text-cyan-700">
-                Platform Smart Insights
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
-                Operational signals from live analytics
-              </h2>
-            </div>
-            <span className="rounded-full bg-cyan-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-700">
+            <h2 className="text-xl font-bold tracking-tight text-slate-950">
+              Operational signals from live analytics
+            </h2>
+            <span className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-800 tabular-nums">
               {superAdminInsights.length} signals
             </span>
           </div>
-          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {superAdminInsights.map((insight) => (
               <SmartInsightCard key={insight.id} {...insight} />
             ))}
@@ -134,16 +139,16 @@ function SuperAdminAnalyticsPage() {
 
       <section className="grid gap-6 xl:grid-cols-2">
         <ChartCard title="Role Mix" subtitle="Account distribution">
-          <DashboardBarChart data={roleMixData} tone="cyber" color="#34d399" />
+          <DashboardBarChart data={roleMixData} tone="light" color="#059669" />
         </ChartCard>
 
         <ChartCard title="System Activity" subtitle="Live platform totals">
-          <DashboardLineChart data={systemActivityData} tone="cyber" color="#22d3ee" />
+          <DashboardLineChart data={systemActivityData} tone="light" color="#0284c7" />
         </ChartCard>
       </section>
 
       <ChartCard title="Category Distribution" subtitle="Global product categories">
-        <DashboardBarChart data={categoryData} tone="cyber" color="#a78bfa" />
+        <DashboardBarChart data={categoryData} tone="light" color="#7c3aed" />
       </ChartCard>
     </div>
   )

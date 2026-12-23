@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { ExternalLink, Trash2 } from 'lucide-react'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -12,6 +12,8 @@ import {
   getGroceries, 
   deleteGrocery, 
 } from '../services/groceryService'
+import { formatPrice } from '../utils/format'
+import { resolveStoreTargetUrl } from '../utils/deepLink'
 import StoreLogoBadge from '../components/ui/StoreLogoBadge'
 
 const DISMISSED_ITEMS_STORAGE_KEY = 'smart-grocery-shopping-list-dismissed'
@@ -267,59 +269,54 @@ function ShoppingListPage() {
               const storeName = match ? match[1] : null
               const storePrice = match ? match[2] : null
 
-              const cleanName = storeName ? item.name.replace(/\s*\([^)]*\)/, '') : item.name
-              const searchEncoded = encodeURIComponent(cleanName)
-
-              let storeUrl = null
-              if (storeName) {
-                const sLower = storeName.toLowerCase()
-                if (sLower.includes('blinkit')) storeUrl = `https://blinkit.com/s/?q=${searchEncoded}`
-                else if (sLower.includes('swiggy') || sLower.includes('instamart')) storeUrl = `https://www.swiggy.com/instamart/search?query=${searchEncoded}`
-                else if (sLower.includes('zepto')) storeUrl = `https://www.zepto.com/search?query=${searchEncoded}`
-                else if (sLower.includes('amazon')) storeUrl = `https://www.amazon.in/s?k=${searchEncoded}`
-                else if (sLower.includes('flipkart')) storeUrl = `https://www.flipkart.com/search?q=${searchEncoded}`
-                else if (sLower.includes('bigbasket')) storeUrl = `https://www.bigbasket.com/ps/?q=${searchEncoded}`
-              }
+              const cleanName = match ? item.name.replace(match[0], '').trim() : item.name
+              const storeUrl = storeName ? resolveStoreTargetUrl(storeName, cleanName) : null
 
               return (
-                <article key={item.id} className="rounded-3xl border border-slate-100 bg-slate-50 px-5 py-4 space-y-3">
+                <article key={item.id} className="rounded-2xl border border-slate-200 bg-white px-5 py-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-lg font-semibold text-slate-900">{cleanName}</p>
-                      <p className="text-sm text-slate-500">{item.category} | Qty {item.quantity}</p>
+                      <p className="text-base font-bold text-slate-900">{cleanName}</p>
+                      <p className="text-sm text-slate-600 tabular-nums">{item.category} · Qty {item.quantity}</p>
                     </div>
                     {storeName && (
                       <div className="flex items-center gap-2">
                         <StoreLogoBadge storeName={storeName} />
                         {storePrice && (
-                          <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                            ₹{storePrice}
+                          <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg tabular-nums">
+                            {formatPrice(storePrice)}
                           </span>
                         )}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                     {storeUrl ? (
                       <a
                         href={storeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-xl text-xs font-bold transition shadow-sm"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs font-bold transition-[transform,background-color] duration-150 active:scale-[0.97]"
                       >
-                        Order on {storeName} ↗
+                        Order on {storeName}
+                        <ExternalLink size={12} aria-hidden="true" />
                       </a>
                     ) : (
-                      <span className="text-xs text-slate-400 font-medium">In Buy Queue</span>
+                      <span className="text-xs text-slate-600 font-medium">In Buy Queue</span>
                     )}
 
                     <div className="flex gap-2">
                       <Button type="button" onClick={() => handleMarkPurchased(item, false)} disabled={updatingItemId === item.id} variant="success">
-                        {updatingItemId === item.id ? '...' : 'Bought'}
+                        {updatingItemId === item.id ? 'Saving...' : 'Bought'}
                       </Button>
-                      <Button type="button" onClick={() => setConfirmDeleteItem(item)} variant="danger">
-                        <Trash2 size={14} />
+                      <Button
+                        type="button"
+                        aria-label={`Remove ${cleanName}`}
+                        onClick={() => setConfirmDeleteItem(item)}
+                        variant="danger"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
                       </Button>
                     </div>
                   </div>

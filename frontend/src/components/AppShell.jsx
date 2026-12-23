@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlertTriangle,
   Bell,
   Clock,
   Grid2x2,
@@ -13,12 +12,6 @@ import {
   ShoppingCart,
   Search,
   Settings,
-  Apple,
-  Droplet,
-  Cake,
-  Coffee,
-  Cookie,
-  LayoutGrid,
   Menu,
   RotateCcw,
   Sparkles,
@@ -257,9 +250,19 @@ function AppShell() {
     }
 
     window.addEventListener('pointerdown', handlePointerDown)
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setBellOpen(false)
+        setAppsOpen(false)
+        setAccountOpen(false)
+        setMenuOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
 
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [])
 
@@ -331,24 +334,33 @@ function AppShell() {
 
             <div className="flex items-center gap-1 md:hidden">
               <button
+                type='button'
+                aria-label='Open notifications'
+                aria-expanded={bellOpen}
                 onClick={() => {
                   setBellOpen((current) => !current)
                   setAppsOpen(false)
                   setAccountOpen(false)
                   setMenuOpen(false)
                 }}
-                className='flex items-center justify-center min-w-11 min-h-11 rounded-lg border border-transparent text-slate-700 transition hover:bg-slate-50 relative'
+                className='flex items-center justify-center min-w-11 min-h-11 rounded-lg border border-transparent text-slate-700 transition-[transform,background-color] duration-150 active:scale-[0.97] hover:bg-slate-50 relative'
               >
-                <Bell className='h-5 w-5' />
+                <Bell className='h-5 w-5' aria-hidden='true' />
                 {notifications.length > 0 && (
-                  <span className='absolute right-2 top-2 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold text-white'>
+                  <span className='absolute right-2 top-2 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums'>
                     {notifications.length}
                   </span>
                 )}
               </button>
 
-              <button onClick={() => setMenuOpen(!menuOpen)} className="flex items-center justify-center min-w-11 min-h-11 rounded-lg text-slate-700 hover:bg-slate-50 transition border border-slate-200 bg-white">
-                 {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <button
+                type='button'
+                aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen(!menuOpen)}
+                className="flex items-center justify-center min-w-11 min-h-11 rounded-lg text-slate-700 hover:bg-slate-50 transition-[transform,background-color] duration-150 active:scale-[0.97] border border-slate-200 bg-white"
+              >
+                 {menuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
               </button>
             </div>
           </div>
@@ -447,18 +459,20 @@ function AppShell() {
               <div className='relative' ref={appsRef}>
                 <button
                   type='button'
+                  aria-label='Open shortcuts'
+                  aria-expanded={appsOpen}
                   onClick={() => {
                     setAppsOpen((current) => !current)
                     setBellOpen(false)
                     setAccountOpen(false)
                   }}
-                  className={`flex items-center justify-center min-w-11 min-h-11 rounded-lg border text-slate-700 transition ${
+                  className={`flex items-center justify-center min-w-11 min-h-11 rounded-lg border text-slate-700 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] ${
                     appsOpen
                       ? 'border-sky-200 bg-sky-50'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  <Grip className='h-5 w-5' />
+                  <Grip className='h-5 w-5' aria-hidden='true' />
                 </button>
 
                   {appsOpen && (
@@ -497,12 +511,15 @@ function AppShell() {
               ) : (
                 <div className='relative flex flex-col items-center border-l border-slate-200 pl-4 ml-1' ref={accountRef}>
                    <button
+                    type='button'
+                    aria-label='Open account menu'
+                    aria-expanded={accountOpen}
                     onClick={() => {
                       setAccountOpen((current) => !current)
                       setBellOpen(false)
                       setAppsOpen(false)
                     }}
-                    className={`flex items-center justify-center min-w-11 min-h-11 rounded-full border text-slate-900 transition ${
+                    className={`flex items-center justify-center min-w-11 min-h-11 rounded-full border text-slate-900 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] ${
                       accountOpen ? 'border-sky-300 bg-sky-50' : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                    >
@@ -621,12 +638,45 @@ function AppShell() {
         </div>
 
         {menuOpen && (
-          <div className="md:hidden flex flex-col gap-4 px-4 py-5 border-t border-[#e5e5e5] bg-white absolute w-full left-0 shadow-xl z-50">
-             <div className="flex flex-wrap gap-2">
-                <button 
-                  type='button' 
+          <>
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setMenuOpen(false)}
+              className="md:hidden fixed inset-0 top-[118px] z-40 bg-slate-950/30"
+            />
+            <div className="md:hidden flex flex-col gap-4 px-4 py-5 border-t border-slate-200 bg-white absolute w-full left-0 shadow-lg z-50 max-h-[calc(100vh-120px)] overflow-y-auto">
+              <nav aria-label="Mobile navigation" className="grid grid-cols-2 gap-2">
+                {navigationItems.map((item) => {
+                  const NavIcon = item.icon
+                  return (
+                    <NavLink
+                      key={`mob-${item.to}`}
+                      to={item.to}
+                      end={item.end}
+                      onClick={() => setMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] ${
+                          isActive
+                            ? 'border-slate-950 bg-slate-950 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`
+                      }
+                    >
+                      <NavIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {item.label}
+                    </NavLink>
+                  )
+                })}
+              </nav>
+
+              <div className="h-px bg-slate-200" />
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type='button'
                   onClick={() => { toggleCategory(''); setMenuOpen(false); }}
-                  className={`flex items-center px-4 py-2.5 rounded-xl whitespace-nowrap transition border text-[13px] ${activeCategories.length === 0 ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-sm' : 'bg-transparent border-slate-200 text-slate-600 font-medium'}`}
+                  className={`flex items-center px-3.5 py-2 rounded-full whitespace-nowrap transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] border text-[13px] ${activeCategories.length === 0 ? 'bg-slate-950 border-slate-950 text-white font-semibold' : 'bg-white border-slate-200 text-slate-700 font-medium'}`}
                 >
                   All Categories
                 </button>
@@ -639,30 +689,31 @@ function AppShell() {
                   { id: 'HOUSEHOLD', label: 'Household' },
                   { id: 'ESSENTIALS', label: 'Essentials' }
                 ].map(({ id, label }) => (
-                  <button 
+                  <button
                     key={id}
-                    type='button' 
+                    type='button'
                     onClick={() => { toggleCategory(id); setMenuOpen(false); }}
-                    className={`flex items-center px-4 py-2.5 rounded-xl whitespace-nowrap transition border text-[13px] ${activeCategories.includes(id) ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-sm' : 'bg-transparent border-slate-200 text-slate-600 font-medium'}`}
+                    className={`flex items-center px-3.5 py-2 rounded-full whitespace-nowrap transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] border text-[13px] ${activeCategories.includes(id) ? 'bg-slate-950 border-slate-950 text-white font-semibold' : 'bg-white border-slate-200 text-slate-700 font-medium'}`}
                   >
                     {label}
                   </button>
                 ))}
-             </div>
-             
-             <div className="h-px bg-slate-200 my-1" />
+              </div>
 
-             <button onClick={() => { setRecipeModalOpen(true); setMenuOpen(false); }} className='w-full border border-slate-300 bg-white text-slate-900 px-4 py-3 rounded-lg font-semibold text-[15px] flex items-center justify-center gap-1.5 transition-[transform,background-color] duration-150 active:scale-[0.97]'>
-               <Sparkles className='h-4 w-4 text-amber-700' />
-               Parse Recipe
-             </button>
-             
-             {!isLoggedIn ? (
-                <NavLink to="/login" onClick={() => setMenuOpen(false)} className="flex items-center justify-center w-full bg-sky-50 text-sky-700 px-4 py-3.5 rounded-lg font-semibold text-[15px]">Log in / Sign up</NavLink>
-             ) : (
-                <button onClick={() => { handleLogout(); setMenuOpen(false); }} className="flex items-center justify-center w-full bg-rose-50 text-rose-600 px-4 py-3.5 rounded-lg font-semibold text-[15px]">Log Out</button>
-             )}
-          </div>
+              <div className="h-px bg-slate-200" />
+
+              <button type="button" onClick={() => { setRecipeModalOpen(true); setMenuOpen(false); }} className='w-full border border-slate-300 bg-white text-slate-900 px-4 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5 transition-[transform,background-color] duration-150 active:scale-[0.97]'>
+                <Sparkles className='h-4 w-4 text-amber-700' aria-hidden='true' />
+                Parse Recipe
+              </button>
+
+              {!isLoggedIn ? (
+                <NavLink to="/login" onClick={() => setMenuOpen(false)} className="flex items-center justify-center w-full bg-slate-950 text-white px-4 py-3 rounded-xl font-semibold text-sm transition-[transform,background-color] duration-150 active:scale-[0.97]">Log in / Sign up</NavLink>
+              ) : (
+                <button type="button" onClick={() => { handleLogout(); setMenuOpen(false); }} className="flex items-center justify-center w-full bg-rose-50 text-rose-700 border border-rose-200 px-4 py-3 rounded-xl font-semibold text-sm transition-[transform,background-color] duration-150 active:scale-[0.97]">Log Out</button>
+              )}
+            </div>
+          </>
         )}
       </header>
 

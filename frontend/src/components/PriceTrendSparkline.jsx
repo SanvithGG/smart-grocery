@@ -238,12 +238,17 @@ export default function PriceTrendSparkline({ priceTrend, compact = false }) {
                     cx={c.x}
                     cy={c.y}
                     r={isActive ? 5 : isCurrent ? 3.8 : isPointLowest ? 3.2 : 2.3}
-                    fill={isCurrent || isActive ? strokeColor : isPointLowest ? '#10b981' : '#ffffff'}
+                    fill={isCurrent || isActive ? strokeColor : isPointLowest ? '#059669' : '#ffffff'}
                     stroke={strokeColor}
                     strokeWidth="1.6"
-                    className="cursor-pointer transition-all"
+                    tabIndex={0}
+                    role="img"
+                    aria-label={`${c.point.label}: ₹${c.point.lowestPrice} (${c.point.bestSite || 'Best Store'})`}
+                    className="cursor-pointer transition-[r,fill] duration-150 focus-visible:outline-none"
                     onMouseEnter={() => setHoveredIdx(idx)}
                     onMouseLeave={() => setHoveredIdx(null)}
+                    onFocus={() => setHoveredIdx(idx)}
+                    onBlur={() => setHoveredIdx(null)}
                   >
                     <title>{`${c.point.label}: ₹${c.point.lowestPrice} (${c.point.bestSite || 'Best Store'})`}</title>
                   </circle>
@@ -251,7 +256,7 @@ export default function PriceTrendSparkline({ priceTrend, compact = false }) {
               )
             })}
           </svg>
-          <div className="flex justify-between w-full text-[10px] text-slate-400 mt-0.5 px-1">
+          <div className="flex justify-between w-full text-[11px] text-slate-600 mt-0.5 px-1 tabular-nums">
             <span>{history[0].label}</span>
             <span>{history.length > 1 ? history[history.length - 1].label : 'Now'}</span>
           </div>

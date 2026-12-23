@@ -19,6 +19,7 @@ import { getNaturalExpiryDate, formatExpiryDate, normalizeKey } from '../utils/e
 import { buildHomeSmartBuySuggestions } from '../utils/smartSuggestions'
 import { useSmartRules } from '../context/SmartRulesContext'
 import { formatPrice } from '../utils/format'
+import { getFallbackImage, GLOBAL_FALLBACK_IMAGE } from '../utils/imageFallback'
 import StoreLogoBadge from '../components/ui/StoreLogoBadge'
 
 const AVAILABILITY_THRESHOLD = 3
@@ -96,33 +97,8 @@ const resolveAvailability = (quantity) => {
 }
 
 const resolveCatalogImage = (item) => {
-  if (item.imageUrl && item.imageUrl.startsWith('http')) return item.imageUrl
-  const lower = ((item.name || '') + ' ' + (item.category || '')).toLowerCase()
-  if (lower.includes('milk') || lower.includes('dairy') || lower.includes('paneer') || lower.includes('curd') || lower.includes('amul')) {
-    return 'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('bread') || lower.includes('toast') || lower.includes('bun') || lower.includes('bakery')) {
-    return 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('egg')) {
-    return 'https://images.unsplash.com/photo-1582722872445-44dc5f7e3c8f?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('apple') || lower.includes('banana') || lower.includes('fruit') || lower.includes('mango') || lower.includes('orange') || lower.includes('produce')) {
-    return 'https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('coffee') || lower.includes('tea') || lower.includes('chai') || lower.includes('beverage')) {
-    return 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('rice') || lower.includes('atta') || lower.includes('flour') || lower.includes('dal') || lower.includes('pulse')) {
-    return 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('chip') || lower.includes('snack') || lower.includes('biscuit') || lower.includes('cookie') || lower.includes('chocolate')) {
-    return 'https://images.unsplash.com/photo-1599490659213-e2b9527bd087?auto=format&fit=crop&w=400&q=80'
-  }
-  if (lower.includes('clean') || lower.includes('detergent') || lower.includes('dish') || lower.includes('soap') || lower.includes('household')) {
-    return 'https://images.unsplash.com/photo-1583947215259-38e31be8751f?auto=format&fit=crop&w=400&q=80'
-  }
-  return 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80'
+  if (item?.imageUrl && item.imageUrl.startsWith('http')) return item.imageUrl
+  return getFallbackImage(item?.name, item?.category)
 }
 
 const resolveDefaultStore = (item, index) => {
@@ -870,7 +846,10 @@ function HomePage() {
                       src={itemImage}
                       alt={item.name}
                       className="h-40 w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.03]"
-                      onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80' }}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null
+                        e.currentTarget.src = GLOBAL_FALLBACK_IMAGE
+                      }}
                     />
                     <div className="absolute top-2.5 left-2.5">
                       <StoreLogoBadge storeName={storeName} />
@@ -952,9 +931,9 @@ function HomePage() {
           </span>
         </div>
 
-        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {sellerProducts.length === 0 && (
-            <p className="md:col-span-2 xl:col-span-3 rounded-3xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">
+            <p className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
               No seller products are available yet.
             </p>
           )}
@@ -965,71 +944,76 @@ function HomePage() {
             const availability = resolveAvailability(quantity)
             const stockTone =
               stockToneByAvailability[availability] || stockToneByAvailability.OUT_OF_STOCK
+            const productImage = resolveCatalogImage(product)
 
             return (
               <article
                 key={product.id}
-                className={`rounded-3xl border px-5 py-4 shadow-[0_18px_45px_rgba(15,23,42,0.06)] ${catalogCardClasses.shell}`}
+                className={`group rounded-2xl border p-4 flex flex-col justify-between transition-[border-color] duration-150 hover:border-slate-300 ${catalogCardClasses.shell}`}
                 style={catalogCardStyle}
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] ${catalogCardClasses.chip}`}
-                  >
-                    {product.category}
-                  </span>
-                  <span
-                    className={`rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${stockTone.badge}`}
-                  >
-                    {stockTone.label}
-                  </span>
-                </div>
-
-                <h3 className="mt-3 text-lg font-semibold text-slate-900">{product.name}</h3>
-
-                <div className="mt-3 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-2xl font-semibold tracking-tight text-slate-950">
-                      {formatPrice(product.price)}
-                    </p>
-                    <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">
-                      Seller price
-                    </p>
+                <div>
+                  <div className="relative mb-3.5 overflow-hidden rounded-xl bg-slate-100">
+                    <img
+                      src={productImage}
+                      alt={product.name}
+                      className="h-36 w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.03]"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null
+                        e.currentTarget.src = GLOBAL_FALLBACK_IMAGE
+                      }}
+                    />
+                    <div className="absolute top-2.5 right-2.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${stockTone.badge}`}
+                      >
+                        {stockTone.label}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className={`text-sm font-semibold ${stockTone.quantity}`}>
-                      {quantity > 0 ? `${quantity} available` : '0 available'}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">Seller stock</p>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${catalogCardClasses.chip}`}>
+                      {product.category}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Pending approval
+                    </span>
                   </div>
-                </div>
 
-                <p className="mt-3 text-sm text-slate-500">
-                  {quantity > 0
-                    ? `${quantity} seller units are currently available for purchase.`
-                    : 'This seller product is currently unavailable.'}
-                </p>
+                  <h3 className="mt-2 text-base font-bold text-slate-950 capitalize">{product.name}</h3>
 
-                {product.expiryDate && (
-                  <p className="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
-                    Expires {new Date(`${product.expiryDate}T00:00:00`).toLocaleDateString()}
-                  </p>
-                )}
+                  <div className="mt-2.5 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-xl font-extrabold tracking-tight text-slate-950 tabular-nums">
+                        {formatPrice(product.price, product.currency || 'INR')}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">Seller price</p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`text-sm font-semibold tabular-nums ${stockTone.quantity}`}>
+                        {quantity > 0 ? `${quantity} left` : 'Out of stock'}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">Stock</p>
+                    </div>
+                  </div>
 
-                <div className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500">
-                  <span>Seller order</span>
-                  <span>Pending approval</span>
+                  {product.expiryDate && (
+                    <p className="mt-2 text-xs font-medium text-emerald-800">
+                      Expires {new Date(`${product.expiryDate}T00:00:00`).toLocaleDateString()}
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="button"
                   onClick={() => handleOpenSellerOrder(product)}
                   disabled={isSubmitting || availability === 'OUT_OF_STOCK'}
-                  className={`mt-4 w-full rounded-2xl border px-4 py-2 text-sm font-semibold transition ${catalogCardClasses.button} ${
+                  className={`mt-4 w-full rounded-lg border px-4 py-2 text-xs font-semibold transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] ${catalogCardClasses.button} ${
                     isSubmitting || availability === 'OUT_OF_STOCK' ? 'cursor-not-allowed opacity-50' : ''
                   }`}
                 >
-                  {isSubmitting ? 'Sending Order...' : availability === 'OUT_OF_STOCK' ? 'Unavailable' : 'Buy Option'}
+                  {isSubmitting ? 'Sending Order...' : availability === 'OUT_OF_STOCK' ? 'Unavailable' : 'Order from Seller'}
                 </button>
               </article>
             )

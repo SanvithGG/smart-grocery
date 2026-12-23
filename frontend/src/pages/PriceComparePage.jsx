@@ -13,6 +13,8 @@ import PhotoScanModal from '../components/PhotoScanModal'
 import PriceTrendSparkline from '../components/PriceTrendSparkline'
 import PriceAlertsPanel from '../components/PriceAlertsPanel'
 import { resolveStoreTargetUrl, isMobileDevice } from '../utils/deepLink'
+import { formatPrice } from '../utils/format'
+import { getFallbackImage, GLOBAL_FALLBACK_IMAGE } from '../utils/imageFallback'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 
 // uses resolveStoreTargetUrl from ../utils/deepLink
@@ -38,6 +40,8 @@ export default function PriceComparePage() {
   const [loading, setLoading] = useState(false)
   const [results, setResults] = useState([])
   const [analytics, setAnalytics] = useState(null)
+  const [analyticsLoading, setAnalyticsLoading] = useState(false)
+  const [analyticsError, setAnalyticsError] = useState('')
   
   // Selected store option per product index: { [productIndex]: optionObject }
   const [selectedOffers, setSelectedOffers] = useState({})
@@ -91,11 +95,15 @@ export default function PriceComparePage() {
   }, [initialQueryText, initialProductsKey])
 
   const loadAnalytics = async () => {
+    setAnalyticsLoading(true)
+    setAnalyticsError('')
     try {
       const data = await getPriceAnalytics()
       setAnalytics(data)
     } catch {
-      // ignore
+      setAnalyticsError('Sign in to view your monthly savings history.')
+    } finally {
+      setAnalyticsLoading(false)
     }
   }
 
@@ -360,18 +368,15 @@ export default function PriceComparePage() {
     : []
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-12">
+    <div className="max-w-7xl mx-auto space-y-6 pb-28 sm:pb-12">
       {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950 text-white p-8 md:p-10 shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950 text-white p-6 md:p-8">
         <div className="relative z-10 max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-semibold uppercase tracking-wider">
-            <Sparkles size={14} /> Live E-Commerce Price Intelligence
-          </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-balance">
             Compare Grocery Prices Across All Major Stores
           </h1>
           <p className="text-slate-300 text-sm md:text-base leading-relaxed">
-            Instant real-time price comparison across Blinkit, Swiggy Instamart, Zepto, Amazon India, Flipkart & BigBasket. Pick the best deals and send them straight to your Buy Queue.
+            Real-time price comparison across Blinkit, Swiggy Instamart, Zepto, Amazon India, Flipkart & BigBasket. Pick the best deals and send them straight to your Buy Queue.
           </p>
 
           {/* Delivery Location Selector */}
@@ -379,15 +384,15 @@ export default function PriceComparePage() {
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition cursor-pointer backdrop-blur-md shadow-xs"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition-[transform,background-color] duration-150 active:scale-[0.97] cursor-pointer"
               title="Click to change delivery pincode or city"
             >
-              <MapPin size={13} className="text-emerald-400" />
-              <span>Delivering to: <strong className="text-sky-300">{locationContext.label}</strong></span>
-              <ChevronDown size={12} className="text-slate-300" />
+              <MapPin size={13} className="text-emerald-400" aria-hidden="true" />
+              <span>Delivering to: <strong className="text-sky-200">{locationContext.label}</strong></span>
+              <ChevronDown size={12} className="text-slate-300" aria-hidden="true" />
             </button>
-            <span className="text-[11px] text-slate-300 hidden sm:inline">
-              Prices & dark-store inventory aligned with this PIN
+            <span className="text-xs text-slate-300 hidden sm:inline">
+              Prices & dark-store stock aligned with this PIN
             </span>
           </div>
 
@@ -398,35 +403,35 @@ export default function PriceComparePage() {
                 <label htmlFor={searchInputId} className="sr-only">
                   Search grocery products or paste a recipe
                 </label>
-                <Search className="absolute left-4 top-3.5 text-slate-400 w-5 h-5" aria-hidden="true" />
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 w-4.5 h-4.5 pointer-events-none" aria-hidden="true" />
                 <input
                   id={searchInputId}
                   name="query"
                   type="search"
                   value={inputQuery}
                   onChange={(e) => setInputQuery(e.target.value)}
-                  placeholder="Type products or recipe (e.g. Amul Milk, Whole Wheat Atta, Paneer)..."
-                  className="w-full bg-white/10 backdrop-blur-md text-white placeholder-slate-400 border border-white/20 rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white/15 transition"
+                  placeholder="Type products or recipe (e.g. Amul Milk, Atta, Paneer)..."
+                  className="w-full bg-white/10 text-white placeholder-slate-300 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white/15 transition-[background-color,border-color] duration-150"
                 />
               </div>
-              <div className="flex gap-2.5">
+              <div className="flex flex-wrap sm:flex-nowrap gap-2.5">
                 <button
                   type="button"
                   onClick={handleOpenScanner}
                   disabled={loading}
                   aria-label="Scan barcode or kitchen photo"
                   title="Upload or capture a grocery photo or barcode"
-                  className="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold px-4 py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 whitespace-nowrap cursor-pointer backdrop-blur-md"
+                  className="flex-1 sm:flex-initial bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold px-4 py-3 rounded-xl transition-[transform,background-color] duration-150 active:scale-[0.97] flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap cursor-pointer text-sm"
                 >
-                  <Camera className="w-5 h-5 text-sky-300" aria-hidden="true" />
+                  <Camera className="w-4.5 h-4.5 text-sky-300" aria-hidden="true" />
                   <span>Scan Photo</span>
                 </button>
                 <button
                   type="submit"
                   disabled={loading || !inputQuery.trim()}
-                  className="flex-1 sm:flex-initial bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-6 py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  className="flex-1 sm:flex-initial bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-5 py-3 rounded-xl transition-[transform,background-color] duration-150 active:scale-[0.97] flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap cursor-pointer text-sm"
                 >
-                  {loading ? <Loader2 className="animate-spin w-5 h-5" aria-hidden="true" /> : <><Sparkles size={18} aria-hidden="true" /> Compare Prices</>}
+                  {loading ? <Loader2 className="animate-spin w-4.5 h-4.5" aria-hidden="true" /> : <><Sparkles size={16} aria-hidden="true" /> Compare Prices</>}
                 </button>
               </div>
             </form>
@@ -600,16 +605,19 @@ export default function PriceComparePage() {
                         <img 
                           src={cardImg} 
                           alt={product.productName} 
-                          className="w-14 h-14 object-cover rounded-xl border border-slate-200 shadow-xs shrink-0" 
-                          onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80' }}
+                          className="w-14 h-14 object-cover rounded-xl border border-slate-200 shrink-0" 
+                          onError={(e) => {
+                            e.currentTarget.onerror = null
+                            e.currentTarget.src = getFallbackImage(product.productName) || GLOBAL_FALLBACK_IMAGE
+                          }}
                         />
                         <div>
                           <h3 className="text-lg font-bold text-slate-900 capitalize">{product.productName}</h3>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-600 tabular-nums">
                             {minPrice > 0 && maxPrice > 0 ? (
                               minPrice === maxPrice 
-                                ? <>₹{minPrice} across {prices.length} stores</>
-                                : <>₹{minPrice} – ₹{maxPrice} across {prices.length} stores</>
+                                ? <>{formatPrice(minPrice)} across {prices.length} stores</>
+                                : <>{formatPrice(minPrice)} – {formatPrice(maxPrice)} across {prices.length} stores</>
                             ) : 'Live prices across top grocery platforms'}
                           </p>
                         </div>
@@ -651,12 +659,21 @@ export default function PriceComparePage() {
                         return (
                           <div
                             key={oIdx}
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={isSelected}
                             onClick={() => handleSelectOffer(pIdx, option)}
-                            className={`relative p-4 rounded-xl border transition cursor-pointer flex flex-col justify-between space-y-3 ${
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                handleSelectOffer(pIdx, option)
+                              }
+                            }}
+                            className={`relative p-4 rounded-xl border transition-[transform,background-color,border-color] duration-150 active:scale-[0.99] cursor-pointer flex flex-col justify-between space-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
                               isSelected
-                                ? 'border-sky-500 bg-sky-50/60 ring-2 ring-sky-400'
+                                ? 'border-sky-600 bg-sky-50/70'
                                 : isCheapest
-                                ? 'border-emerald-300 bg-emerald-50/30 hover:border-emerald-400'
+                                ? 'border-emerald-300 bg-emerald-50/40 hover:border-emerald-400'
                                 : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300'
                             }`}
                           >
@@ -665,27 +682,27 @@ export default function PriceComparePage() {
                               <StoreLogoBadge storeName={option.site} />
 
                               {isCheapest && (
-                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                  <TrendingDown size={10} /> Cheapest Deal
+                                <span className="shrink-0 whitespace-nowrap text-[11px] font-bold text-emerald-900 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <TrendingDown size={11} aria-hidden="true" /> Cheapest
                                 </span>
                               )}
                             </div>
 
                             {/* Product Title & Details */}
                             <div>
-                              <p className="text-xs text-slate-600 line-clamp-2 font-medium">{option.productTitle}</p>
+                              <p className="text-xs text-slate-700 line-clamp-2 font-medium">{option.productTitle}</p>
                               {option.rating && (
-                                <div className="flex items-center gap-1 mt-1 text-xs text-amber-600 font-semibold">
-                                  <Star size={12} className="fill-amber-400 stroke-amber-400" />
+                                <div className="flex items-center gap-1 mt-1 text-xs text-amber-800 font-semibold tabular-nums">
+                                  <Star size={12} className="fill-amber-400 stroke-amber-600" aria-hidden="true" />
                                   <span>{option.rating}</span>
                                 </div>
                               )}
                             </div>
 
                             {/* Price & Action Row */}
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-200/60">
-                              <div className="text-lg font-extrabold text-slate-900">
-                                ₹{option.price}
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-200/70 gap-2">
+                              <div className="text-lg font-extrabold text-slate-950 tabular-nums">
+                                {formatPrice(option.price)}
                               </div>
 
                               <div className="flex items-center gap-2">
@@ -694,18 +711,18 @@ export default function PriceComparePage() {
                                   target={isMobileDevice() ? '_self' : '_blank'}
                                   rel="noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition shadow-xs whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-[transform,background-color] duration-150 active:scale-[0.97] whitespace-nowrap"
                                   title={isMobileDevice() ? `Launch ${option.site} mobile app` : `Open direct product page on ${option.site}`}
                                 >
                                   {isMobileDevice() ? (
-                                    <>Open App <Smartphone size={11} /></>
+                                    <>Open App <Smartphone size={11} aria-hidden="true" /></>
                                   ) : (
-                                    <>Open Page <ExternalLink size={11} /></>
+                                    <>Open Page <ExternalLink size={11} aria-hidden="true" /></>
                                   )}
                                 </a>
 
-                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center transition ${
-                                  isSelected ? 'border-sky-500 bg-sky-500 text-white' : 'border-slate-300 bg-white'
+                                <div aria-hidden="true" className={`w-5 h-5 rounded-full border flex items-center justify-center transition-[background-color,border-color] duration-150 ${
+                                  isSelected ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white'
                                 }`}>
                                   {isSelected && <Check size={12} />}
                                 </div>
@@ -720,10 +737,10 @@ export default function PriceComparePage() {
               })}
 
               {/* Action Bar */}
-              <div className="sticky bottom-4 bg-slate-900 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between gap-4 border border-slate-800">
+              <div className="sticky bottom-3 z-20 bg-slate-950 text-white p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border border-slate-800">
                 <div>
                   <p className="text-sm font-bold">Ready to Add to Buy Queue?</p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-300 tabular-nums">
                     {Object.keys(selectedOffers).length} store offers selected
                   </p>
                 </div>
@@ -731,9 +748,9 @@ export default function PriceComparePage() {
                   variant="primary"
                   onClick={handleAddToBuyQueue}
                   disabled={addingToQueue || Object.keys(selectedOffers).length === 0}
-                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-6 py-2.5 rounded-xl transition flex items-center gap-2"
+                  className="border-emerald-500 bg-emerald-500 hover:bg-emerald-400 hover:border-emerald-400 text-slate-950 font-bold px-5 py-2.5 rounded-xl flex items-center justify-center gap-2 whitespace-nowrap"
                 >
-                  {addingToQueue ? <Loader2 className="animate-spin w-4 h-4" /> : <>Add Selected to Buy Queue <ArrowRight size={16} /></>}
+                  {addingToQueue ? <Loader2 className="animate-spin w-4 h-4" aria-hidden="true" /> : <>Add Selected to Buy Queue <ArrowRight size={16} aria-hidden="true" /></>}
                 </Button>
               </div>
             </div>
@@ -761,24 +778,30 @@ export default function PriceComparePage() {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium">Total Spend</p>
-                    <p className="text-xl font-black text-slate-900">₹{analytics.totalSpend || 0}</p>
+                    <p className="text-xs text-slate-600 font-medium">Total Spend</p>
+                    <p className="text-xl font-black text-slate-900 tabular-nums">{formatPrice(analytics.totalSpend || 0)}</p>
                   </div>
                   <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
-                    <p className="text-xs text-emerald-700 font-medium">Est. Savings</p>
-                    <p className="text-xl font-black text-emerald-700">₹{analytics.estimatedSavings || 0}</p>
+                    <p className="text-xs text-emerald-800 font-medium">Est. Savings</p>
+                    <p className="text-xl font-black text-emerald-800 tabular-nums">{formatPrice(analytics.estimatedSavings || 0)}</p>
                   </div>
                 </div>
 
+                {!isLoggedIn && (
+                  <p className="text-xs text-slate-600">
+                    Sign in to track your personal savings across completed orders.
+                  </p>
+                )}
+
                 {chartData.length > 0 && (
                   <div className="space-y-2 pt-2">
-                    <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">Spend by Category</p>
+                    <p className="text-xs font-semibold text-slate-700">Spend by category</p>
                     <div className="h-48 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                          <XAxis dataKey="category" tick={{ fontSize: 10 }} />
-                          <YAxis tick={{ fontSize: 10 }} />
-                          <Tooltip formatter={(value) => [`₹${value}`, 'Spend']} />
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                        <BarChart data={chartData} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+                          <XAxis dataKey="category" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip formatter={(value) => [formatPrice(value), 'Spend']} />
                           <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
                             {chartData.map((entry, index) => (
                               <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
@@ -790,8 +813,23 @@ export default function PriceComparePage() {
                   </div>
                 )}
               </div>
-            ) : (
+            ) : analyticsLoading ? (
               <p className="text-xs text-slate-500">Loading analytics summary...</p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-slate-600">
+                  {analyticsError || 'No monthly savings history yet.'}
+                </p>
+                {isLoggedIn && (
+                  <button
+                    type="button"
+                    onClick={loadAnalytics}
+                    className="text-xs font-semibold text-slate-900 underline underline-offset-4"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
