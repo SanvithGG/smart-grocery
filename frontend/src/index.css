@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 1.5;
   font-weight: 400;
   color: #0f172a;
@@ -10,6 +11,17 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  caret-color: #0f172a;
+}
+
+::selection {
+  background: #fde68a;
+  color: #0f172a;
+}
+
+:focus-visible {
+  outline: 2px solid #0f172a;
+  outline-offset: 2px;
 }
 
 * {
@@ -78,6 +90,11 @@ input::-ms-clear {
 .hide-scrollbar {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
+}
+
+.edge-fade-x {
+  -webkit-mask-image: linear-gradient(to right, black 92%, transparent);
+  mask-image: linear-gradient(to right, black 92%, transparent);
 }
 
 dialog:modal {

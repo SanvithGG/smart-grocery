@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowRight, BellRing, PackageCheck, ShoppingBag, Sparkles } from 'lucide-react'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -37,10 +38,10 @@ const initialSellerPaymentDraft = {
 }
 
 const catalogCardClasses = {
-  shell: 'border-sky-100',
-  chip: 'bg-white/95 text-sky-700',
+  shell: 'border-slate-200',
+  chip: 'bg-slate-100 text-slate-700',
   button:
-    'border-sky-200 bg-white text-sky-800 hover:border-sky-300 hover:bg-sky-50',
+    'border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50',
 }
 
 const quickBuyModalStyle = {
@@ -58,17 +59,17 @@ const catalogCardStyle = {
 const stockToneByAvailability = {
   IN_STOCK: {
     label: 'In Stock',
-    badge: 'bg-emerald-50 text-emerald-700',
+    badge: 'bg-emerald-700 text-white',
     quantity: 'text-emerald-700',
   },
   LOW_STOCK: {
     label: 'Low Stock',
-    badge: 'bg-amber-50 text-amber-700',
+    badge: 'bg-amber-600 text-white',
     quantity: 'text-amber-700',
   },
   OUT_OF_STOCK: {
     label: 'Out of Stock',
-    badge: 'bg-rose-50 text-rose-700',
+    badge: 'bg-rose-700 text-white',
     quantity: 'text-rose-700',
   },
 }
@@ -685,62 +686,94 @@ function HomePage() {
         </Modal>
       )}
 
-      <section className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+      <section className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
         <article
           style={homeHeroStyle}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col justify-between"
         >
-          <p className="text-xs font-bold uppercase tracking-[0.3em] text-amber-600">
-            ✨ Smart Price Engine
-          </p>
-          <h2 className="mt-3 max-w-2xl text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
-            Compare live prices across Blinkit, Instamart & Zepto
-          </h2>
-          <p className="mt-3 max-w-xl text-sm text-slate-600 sm:text-base">
-            Find the lowest grocery prices in real-time, get cheapest deal badges, and order directly from your favorite stores.
-          </p>
+          <div>
+            <h1 className="max-w-xl text-3xl font-extrabold tracking-[-0.025em] text-slate-950 text-balance sm:text-[2.15rem] sm:leading-[1.15]">
+              Compare live prices across Blinkit, Instamart & Zepto
+            </h1>
+            <p className="mt-3 max-w-lg text-sm text-slate-600 sm:text-[15px]">
+              Find the lowest grocery prices in real time, spot cheapest-store deals, and jump straight to checkout.
+            </p>
+          </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-6 flex flex-wrap gap-2.5">
             <Link
               to="/price-compare"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-amber-400 bg-amber-400 px-6 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-300 shadow-sm gap-2"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-950 transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover:bg-amber-300 active:scale-[0.97] gap-2"
             >
-              ✨ Smart Price Compare
+              <Sparkles className="h-4 w-4" />
+              Compare Prices
             </Link>
             <Link
               to="/shopping-list"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover:bg-slate-800 active:scale-[0.97]"
             >
               My Buy Queue
             </Link>
             <Link
               to="/inventory"
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-out)] hover:bg-slate-50 hover:border-slate-300 active:scale-[0.97]"
             >
               My Inventory
             </Link>
           </div>
         </article>
 
-        <article className="rounded-4xl border border-white/60 bg-white/80 p-6 shadow-[0_15px_50px_rgba(15,23,42,0.08)]">
-          <p className="text-sm font-semibold uppercase tracking-[0.3em] text-emerald-700">
-            Today
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3 xl:grid-cols-1">
-            <div className="rounded-3xl bg-slate-950 px-5 py-4 text-white">
-              <p className="text-xs uppercase tracking-[0.25em] text-slate-300">Pending</p>
-              <p className="mt-2 text-3xl font-semibold">{pendingItems.length}</p>
+        {isLoggedIn ? (
+          <article className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col justify-between">
+            <h2 className="text-base font-bold tracking-tight text-slate-950">Your kitchen</h2>
+            <div className="mt-4 grid grid-cols-3 gap-3 lg:grid-cols-1 lg:gap-2.5">
+              <div className="rounded-xl bg-slate-950 px-4 py-3 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between">
+                <p className="text-xs font-medium text-slate-300">Pending queue</p>
+                <p className="mt-1 lg:mt-0 text-2xl font-bold tabular-nums">{pendingItems.length}</p>
+              </div>
+              <div className="rounded-xl bg-emerald-50 px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between">
+                <p className="text-xs font-medium text-emerald-800">Purchased</p>
+                <p className="mt-1 lg:mt-0 text-2xl font-bold text-emerald-950 tabular-nums">{purchasedItems.length}</p>
+              </div>
+              <div className="rounded-xl bg-sky-50 px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between">
+                <p className="text-xs font-medium text-sky-800">Well stocked (3+)</p>
+                <p className="mt-1 lg:mt-0 text-2xl font-bold text-sky-950 tabular-nums">{availableItems.length}</p>
+              </div>
             </div>
-            <div className="rounded-3xl bg-emerald-50 px-5 py-4">
-              <p className="text-xs uppercase tracking-[0.25em] text-emerald-700">Purchased</p>
-              <p className="mt-2 text-3xl font-semibold text-emerald-950">{purchasedItems.length}</p>
+          </article>
+        ) : (
+          <article className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col justify-between">
+            <div>
+              <h2 className="text-base font-bold tracking-tight text-slate-950">
+                Track your kitchen
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Sign in to save lists, pantry stock, and reminders.
+              </p>
+              <ul className="mt-4 space-y-2.5 text-sm text-slate-700">
+                <li className="flex items-center gap-2.5">
+                  <ShoppingBag className="h-4 w-4 text-slate-500 shrink-0" />
+                  <span>Personal buy queue synced across devices</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <PackageCheck className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <span>Pantry stock levels at a glance</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <BellRing className="h-4 w-4 text-amber-700 shrink-0" />
+                  <span>Expiry and low-stock alerts</span>
+                </li>
+              </ul>
             </div>
-            <div className="rounded-3xl bg-sky-50 px-5 py-4">
-              <p className="text-xs uppercase tracking-[0.25em] text-sky-700">Available 3+</p>
-              <p className="mt-2 text-3xl font-semibold text-sky-950">{availableItems.length}</p>
-            </div>
-          </div>
-        </article>
+            <Link
+              to="/login"
+              className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-950 hover:text-emerald-800 transition-colors"
+            >
+              Sign in to start tracking
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </article>
+        )}
       </section>
 
       {error && (
@@ -750,20 +783,17 @@ function HomePage() {
       )}
 
       {smartBuySuggestions.length > 0 && (
-        <section className="rounded-4xl border border-white/70 bg-white/85 p-6 shadow-[0_15px_50px_rgba(15,23,42,0.08)]">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <section className="mt-8">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.3em] text-emerald-700">
-                Smart Suggestions
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+              <h2 className="text-xl font-bold tracking-tight text-slate-950">
                 Next useful buys
               </h2>
-              <p className="mt-2 max-w-2xl text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-600">
                 Based on low stock, expiry timing, and seller availability.
               </p>
             </div>
-            <span className="rounded-full bg-emerald-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
+            <span className="self-start sm:self-auto rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-800 tabular-nums">
               {smartBuySuggestions.length} active
             </span>
           </div>
@@ -791,24 +821,24 @@ function HomePage() {
         </section>
       )}
 
-      <section id="shop-catalog" className="mt-8 rounded-4xl border border-white/60 bg-white/80 p-6 shadow-[0_15px_50px_rgba(15,23,42,0.08)]">
-        <div>
+      <section id="shop-catalog" className="mt-8 scroll-mt-24">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-indigo-700">
-              Shop
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+            <h2 className="text-xl font-bold tracking-tight text-slate-950">
               Shop catalog
             </h2>
-            <p className="mt-2 max-w-2xl text-sm text-slate-500">
-              Search by item or category using the top bar, then buy from the card.
+            <p className="mt-1 text-sm text-slate-600">
+              Filter by category or search above, then add or compare prices across stores.
             </p>
           </div>
+          <span className="text-xs font-medium text-slate-500 tabular-nums">
+            {catalogItems.length} {catalogItems.length === 1 ? 'item' : 'items'}
+          </span>
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {catalogItems.length === 0 && (
-            <p className="sm:col-span-2 xl:col-span-4 rounded-3xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-sm text-slate-500">
+            <p className="sm:col-span-2 lg:col-span-3 xl:col-span-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
               No catalog items found for this filter.
             </p>
           )}
@@ -830,23 +860,23 @@ function HomePage() {
             return (
               <article
                 key={itemKey}
-                className={`rounded-3xl border p-5 shadow-[0_18px_45px_rgba(15,23,42,0.06)] flex flex-col justify-between ${catalogCardClasses.shell}`}
+                className="group rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between transition-[border-color] duration-150 hover:border-slate-300"
                 style={catalogCardStyle}
               >
                 <div>
                   {/* Product Image Header */}
-                  <div className="relative mb-4 overflow-hidden rounded-2xl border border-slate-100 bg-slate-50">
+                  <div className="relative mb-3.5 overflow-hidden rounded-xl bg-slate-100">
                     <img
                       src={itemImage}
                       alt={item.name}
-                      className="h-40 w-full object-cover transition duration-300 hover:scale-105"
+                      className="h-40 w-full object-cover transition-transform duration-300 ease-[var(--ease-out)] group-hover:scale-[1.03]"
                       onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80' }}
                     />
                     <div className="absolute top-2.5 left-2.5">
                       <StoreLogoBadge storeName={storeName} />
                     </div>
                     <div className="absolute top-2.5 right-2.5">
-                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${stockTone.badge} shadow-xs`}>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${stockTone.badge}`}>
                         {stockTone.label}
                       </span>
                     </div>
@@ -854,25 +884,25 @@ function HomePage() {
 
                   {/* Title & Category Chip */}
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${catalogCardClasses.chip}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${catalogCardClasses.chip}`}>
                       {item.category}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-500 tabular-nums">
                       {quantity > 0 ? `${quantity} in stock` : 'Restocking'}
                     </span>
                   </div>
 
-                  <h3 className="mt-2 text-lg font-bold text-slate-950 capitalize">{item.name}</h3>
+                  <h3 className="mt-2 text-base font-bold text-slate-950 capitalize">{item.name}</h3>
 
                   {/* Price Row */}
-                  <div className="mt-3 flex items-baseline justify-between gap-2">
+                  <div className="mt-2.5 flex items-baseline justify-between gap-2">
                     <div>
-                      <p className="text-2xl font-extrabold tracking-tight text-slate-950">
+                      <p className="text-xl font-extrabold tracking-tight text-slate-950 tabular-nums">
                         {formatPrice(displayPrice, item.currency || 'INR')}
                       </p>
-                      <p className="text-[11px] font-medium text-slate-400">Best store offer</p>
+                      <p className="text-[11px] font-medium text-slate-500">Best store offer</p>
                     </div>
-                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
+                    <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                       Live Deal
                     </span>
                   </div>
@@ -884,7 +914,7 @@ function HomePage() {
                     type="button"
                     onClick={() => handleOpenQuickAdd(item)}
                     disabled={availability === 'OUT_OF_STOCK'}
-                    className={`flex-1 rounded-xl border py-2.5 text-xs font-bold transition text-center ${catalogCardClasses.button} ${
+                    className={`flex-1 rounded-lg border py-2 text-xs font-semibold transition-[transform,background-color,border-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] text-center ${catalogCardClasses.button} ${
                       availability === 'OUT_OF_STOCK' ? 'cursor-not-allowed opacity-50' : ''
                     }`}
                   >
@@ -894,10 +924,11 @@ function HomePage() {
                   <Link
                     to="/price-compare"
                     state={{ queryText: item.name }}
-                    className="rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 px-3 py-2.5 text-xs font-extrabold transition flex items-center gap-1 shrink-0"
-                    title="Compare all 6 stores"
+                    className="rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 px-3 py-2 text-xs font-bold transition-[transform,background-color] duration-150 ease-[var(--ease-out)] active:scale-[0.97] flex items-center gap-1 shrink-0"
+                    title="Compare all stores"
                   >
-                    ✨ Compare
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Compare
                   </Link>
                 </div>
               </article>
@@ -906,20 +937,17 @@ function HomePage() {
         </div>
       </section>
 
-      <section id="seller-market" className="scroll-mt-8 rounded-4xl border border-emerald-100 bg-white/85 p-6 shadow-[0_15px_50px_rgba(15,23,42,0.08)]">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <section id="seller-market" className="mt-10 scroll-mt-24">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.3em] text-emerald-700">
-              Seller Market
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">
+            <h2 className="text-xl font-bold tracking-tight text-slate-950">
               Order from sellers
             </h2>
-            <p className="mt-2 max-w-2xl text-sm text-slate-500">
-              Seller orders go to the seller dashboard for approval.
+            <p className="mt-1 text-sm text-slate-600">
+              Seller orders go directly to the seller dashboard for approval.
             </p>
           </div>
-          <span className="rounded-full border border-emerald-100 bg-emerald-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
+          <span className="self-start sm:self-auto rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 tabular-nums">
             {sellerProducts.length} live
           </span>
         </div>
