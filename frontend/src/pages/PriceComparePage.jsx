@@ -65,17 +65,20 @@ export default function PriceComparePage() {
   const [dismissedLowBanner, setDismissedLowBanner] = useState(false)
   const searchInputId = useId()
 
-  useEffect(() => {
-    const initialText = location.state?.queryText
-    const initialProducts = location.state?.products
+  const initialQueryText = location.state?.queryText
+  const initialProducts = location.state?.products
+  const initialProductsKey = JSON.stringify(initialProducts || [])
 
-    if (initialProducts && initialProducts.length > 0) {
-      const text = initialProducts.join(', ')
+  useEffect(() => {
+    const parsedProducts = initialProductsKey ? JSON.parse(initialProductsKey) : []
+
+    if (parsedProducts.length > 0) {
+      const text = parsedProducts.join(', ')
       setInputQuery(text)
-      executeSearch({ products: initialProducts })
-    } else if (initialText) {
-      setInputQuery(initialText)
-      executeSearch({ text: initialText })
+      executeSearch({ products: parsedProducts })
+    } else if (initialQueryText) {
+      setInputQuery(initialQueryText)
+      executeSearch({ text: initialQueryText })
     } else {
       const defaultText = 'Amul Milk 1L, Whole Wheat Bread, Eggs 6 pack'
       setInputQuery(defaultText)
@@ -84,7 +87,8 @@ export default function PriceComparePage() {
 
     loadAnalytics()
     loadAlerts()
-  }, [location.state?.queryText, JSON.stringify(location.state?.products || [])])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQueryText, initialProductsKey])
 
   const loadAnalytics = async () => {
     try {

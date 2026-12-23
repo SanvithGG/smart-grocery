@@ -43,10 +43,8 @@ const getStoreInfo = (site) => {
 
 export default function SmartBasketOptimizer({
   products = [],
-  selectedOffers = {},
   locationContext = null,
-  onApplyStrategy,
-  onBatchAddToQueue
+  onApplyStrategy
 }) {
   const [activeTab, setActiveTab] = useState('recommended') // 'recommended' | 'whole' | 'split' | 'compare'
   const [hasDeliveryPass, setHasDeliveryPass] = useState(false)

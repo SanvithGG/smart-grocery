@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { getApiErrorMessage } from '../api/client'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -10,7 +10,6 @@ import {
   createGrocery,
   createSellerOrder,
   getCatalog,
-  getCategories,
   getGroceries,
   getSellerProducts,
 } from '../services/groceryService'
@@ -139,7 +138,6 @@ function HomePage() {
   const { rules } = useSmartRules()
   const [myItems, setMyItems] = useState([])
   const [catalogItems, setCatalogItems] = useState([])
-  const [catalogCategories, setCatalogCategories] = useState([])
   const [sellerProducts, setSellerProducts] = useState([])
   const [sellerOrderQuantities, setSellerOrderQuantities] = useState({})
   const [sellerOrderSubmittingId, setSellerOrderSubmittingId] = useState(null)
@@ -148,10 +146,8 @@ function HomePage() {
   const [sellerPaymentProcessing, setSellerPaymentProcessing] = useState(false)
   
   const [searchParams] = useSearchParams()
-  const catalogFilters = {
-    category: searchParams.get('category') || '',
-    search: searchParams.get('search') || '',
-  }
+  const categoryFilter = searchParams.get('category') || ''
+  const searchFilter = searchParams.get('search') || ''
 
   const [error, setError] = useState('')
   const [quickAddTarget, setQuickAddTarget] = useState(null)
@@ -181,38 +177,36 @@ function HomePage() {
     !sellerNeedsUpi || upiPattern.test(sellerPaymentDraft.upiId.trim())
   const sellerPaymentReady = !sellerNeedsMockPayment || sellerPaymentDraft.paymentVerified
 
-  const loadHomeData = async () => {
+  const loadHomeData = useCallback(async () => {
     setError('')
 
     try {
-        const fetchPromises = [
-          getCategories(),
-          getCatalog(catalogFilters),
-          getSellerProducts(),
-        ]
-        
-        if (isLoggedIn) {
-          fetchPromises.push(getGroceries())
-        }
+      const fetchPromises = [
+        getCatalog({ category: categoryFilter, search: searchFilter }),
+        getSellerProducts(),
+      ]
 
-        const results = await Promise.all(fetchPromises)
+      if (isLoggedIn) {
+        fetchPromises.push(getGroceries())
+      }
 
-        setCatalogCategories(results[0])
-        setCatalogItems(results[1])
-        setSellerProducts(results[2])
-        if (isLoggedIn) {
-          setMyItems(results[3])
-        } else {
-          setMyItems([])
-        }
+      const results = await Promise.all(fetchPromises)
+
+      setCatalogItems(results[0])
+      setSellerProducts(results[1])
+      if (isLoggedIn) {
+        setMyItems(results[2])
+      } else {
+        setMyItems([])
+      }
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, 'Unable to load home data right now.'))
     }
-  }
+  }, [categoryFilter, searchFilter, isLoggedIn])
 
   useEffect(() => {
     loadHomeData()
-  }, [searchParams])
+  }, [loadHomeData])
 
   const handleOpenQuickAdd = (item) => {
     if (!isLoggedIn) {

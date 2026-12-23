@@ -30,16 +30,6 @@ import { clearSession, getSession } from '../utils/session'
 import RecipeModal from './RecipeModal'
 
 const AVAILABILITY_THRESHOLD = 3
-const POPUP_DURATION_MS = 7000
-
-function getPopupCountdown(now, startedAt, durationMs) {
-  const elapsed = now - startedAt
-  const remainingMs = Math.max(durationMs - elapsed, 0)
-
-  return {
-    progressPercent: durationMs === 0 ? 0 : (remainingMs / durationMs) * 100,
-  }
-}
 
 function buildNotifications(items, expiryAlerts) {
   const availableItems = items
@@ -97,9 +87,6 @@ function AppShell() {
   const [appsOpen, setAppsOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
-  const [popupOpen, setPopupOpen] = useState(false)
-  const [popupStartedAt, setPopupStartedAt] = useState(0)
-  const [now, setNow] = useState(0)
   const [recipeModalOpen, setRecipeModalOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [showBanner, setShowBanner] = useState(true)
@@ -202,14 +189,6 @@ function AppShell() {
   }
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now())
-    }, 250)
-
-    return () => window.clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
     if (!isLoggedIn) return
     let cancelled = false
 
@@ -262,19 +241,6 @@ function AppShell() {
   }, [location.pathname, isLoggedIn])
 
   useEffect(() => {
-    if (!popupOpen) {
-      return undefined
-    }
-
-    const remainingMs = Math.max(POPUP_DURATION_MS - (Date.now() - popupStartedAt), 0)
-    const timeoutId = window.setTimeout(() => {
-      setPopupOpen(false)
-    }, remainingMs)
-
-    return () => window.clearTimeout(timeoutId)
-  }, [popupOpen, popupStartedAt])
-
-  useEffect(() => {
     const handlePointerDown = (event) => {
       if (!bellRef.current?.contains(event.target)) {
         setBellOpen(false)
@@ -296,7 +262,6 @@ function AppShell() {
     }
   }, [])
 
-  const popupCountdown = getPopupCountdown(now, popupStartedAt, POPUP_DURATION_MS)
   const accountLabel = username || 'user'
   const accountInitial = accountLabel.charAt(0).toUpperCase() || 'U'
   
@@ -332,84 +297,8 @@ function AppShell() {
     { label: 'Settings', icon: Settings, to: '/settings' },
   ]
 
-  const navClassName = ({ isActive }) =>
-    [
-      'flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium transition',
-      isActive
-        ? 'border-slate-950 bg-slate-950 text-white'
-        : 'border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-950',
-    ].join(' ')
-
   return (
     <div className='simple-ui min-h-screen bg-slate-50 text-slate-900'>
-      {popupOpen && notifications.length > 0 && (
-        <>
-          <button
-            type='button'
-            aria-label='Close notifications popup'
-            onClick={() => setPopupOpen(false)}
-            className='fixed inset-0 z-40 bg-slate-950/25'
-          />
-          <section className='fixed inset-0 z-50 flex items-start justify-center p-4 pt-20 sm:p-6 sm:pt-24'>
-            <div className='w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg'>
-              <div className='border-b border-slate-200 px-5 py-4'>
-                <div className='flex items-start justify-between gap-4'>
-                  <div>
-                    <p className='text-xs font-semibold uppercase text-sky-700'>Notifications</p>
-                    <h2 className='mt-1 text-xl font-semibold text-slate-950'>Recent alerts</h2>
-                  </div>
-                  <Button variant='secondary' onClick={() => setPopupOpen(false)}>
-                    Close
-                  </Button>
-                </div>
-              </div>
-
-              <div className='max-h-[65vh] space-y-3 overflow-y-auto px-5 py-4'>
-                {notifications.map((notification) => (
-                  <article
-                    key={`popup-${notification.id}`}
-                    className='rounded-lg border border-slate-200 bg-slate-50 px-4 py-4'
-                  >
-                    <div className='flex items-start justify-between gap-3'>
-                      <div>
-                        <p className='text-sm font-semibold text-slate-900'>{notification.title}</p>
-                        <p className='mt-1 text-sm text-slate-500'>{notification.message}</p>
-                      </div>
-                      {notification.type === 'expiry' && (
-                        <Button
-                          type='button'
-                          onClick={() => handleDeleteNotification(notification)}
-                          variant='danger'
-                          size='sm'
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </div>
-                    <Button
-                      type='button'
-                      onClick={() => handleOpenNotification(notification)}
-                      variant='secondary'
-                      size='sm'
-                      className='mt-4 rounded-lg'
-                    >
-                      {notification.actionLabel}
-                    </Button>
-                  </article>
-                ))}
-              </div>
-
-              <div className='h-1.5 bg-slate-100'>
-                <div
-                  className='h-full bg-sky-500 transition-[width] duration-200'
-                  style={{ width: `${popupCountdown.progressPercent}%` }}
-                />
-              </div>
-            </div>
-          </section>
-        </>
-      )}
-
       {showBanner && (
         <div className='flex items-center justify-between px-4 py-2 text-sm bg-[#f3f3f3] border-b border-[#e5e5e5]'>
           <span className='font-medium text-slate-700 opacity-90 mx-auto md:mx-0'>
@@ -428,7 +317,7 @@ function AppShell() {
             <div className='flex items-center min-w-0 pr-4'>
               <p className='truncate text-3xl font-extrabold tracking-tighter text-slate-950'>S.</p>
               <nav className='hidden lg:flex items-center gap-6 ml-8'>
-                {navigationItems.map((item, i) => (
+                {navigationItems.map((item) => (
                   <NavLink
                     key={`top-${item.to}`}
                     to={item.to}
@@ -437,12 +326,10 @@ function AppShell() {
                       `flex items-center px-3 py-1.5 rounded-lg transition-all active:scale-95 text-[14px] font-semibold ${isActive ? 'text-slate-900 bg-slate-200/60' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`
                     }
                   >
-                    {({ isActive }) => (
-                      <>
-                        <span>{item.label}</span>
-                        {item.hasNewContent && <span className='text-[10px] bg-slate-900 text-white px-1.5 py-0.5 rounded ml-1.5 font-bold uppercase tracking-wide leading-none'>New</span>}
-                      </>
-                    )}
+                    <>
+                      <span>{item.label}</span>
+                      {item.hasNewContent && <span className='text-[10px] bg-slate-900 text-white px-1.5 py-0.5 rounded ml-1.5 font-bold uppercase tracking-wide leading-none'>New</span>}
+                    </>
                   </NavLink>
                 ))}
               </nav>

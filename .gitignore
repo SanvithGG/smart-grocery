@@ -24,6 +24,7 @@ frontend/.env
 !**/src/test/**/target/
 
 # Generated report/document artifacts
+tmp_report_render/
 docx_render*/
 docs/*.docx
 *.docx

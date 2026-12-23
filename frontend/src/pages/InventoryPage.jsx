@@ -9,7 +9,6 @@ import {
   deleteGrocery,
   getCategories,
   getGroceries,
-  updateGrocery,
 } from '../services/groceryService'
 import { useSmartRules } from '../context/SmartRulesContext'
 import ActionBoard from '../components/ActionBoard'
@@ -53,14 +52,6 @@ function InventoryPage() {
       setError(getApiErrorMessage(requestError, 'Unable to load grocery items. Make sure the backend is running.'))
     } finally {
       setLoading(false)
-    }
-  }
-
-  const loadCategoryOptions = async () => {
-    try {
-      setCategories(await getCategories())
-    } catch {
-      setCategories([])
     }
   }
 

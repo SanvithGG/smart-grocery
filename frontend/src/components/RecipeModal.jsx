@@ -53,7 +53,7 @@ export default function RecipeModal({ isOpen, onClose }) {
       } else {
         toast.error('Could not extract any ingredients from that text.')
       }
-    } catch (error) {
+    } catch {
       toast.error('Failed to parse recipe. Please try again.')
     } finally {
       setLoading(false)
@@ -110,7 +110,7 @@ export default function RecipeModal({ isOpen, onClose }) {
       toast.success(`Added ${itemsToBuy.length} items to Buy Queue.`)
       resetForm()
       navigate('/shopping-list')
-    } catch (error) {
+    } catch {
       toast.error('Failed to add some items. Please check your Buy Queue.')
     } finally {
       setSaving(false)

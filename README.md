@@ -27,11 +27,13 @@ The project demonstrates an end-to-end product flow: users can manage grocery in
 
 ## Tech Stack
 
-- Frontend: React, Vite, Tailwind CSS, Axios, React Router
-- Backend: Spring Boot 3, Spring Security, Spring Validation, Spring Data JPA
-- Database: MySQL
+- Frontend: React 19, Vite 8, Tailwind CSS v4, Axios, React Router v7, Recharts, Lucide React
+- Backend: Spring Boot 4.0.4, Spring Security, Spring Validation, Spring Data JPA, Spring Mail
+- Database: MySQL 8+ (production) / H2 in-memory fallback (local default)
 - Auth: JWT and Google login support
+- AI: Gemini (`gemini-2.5-flash`) for catalog enrichment, price compare, recipes, and vision scan
 - Tooling: Maven Wrapper, ESLint, npm
+- Hosting: Vercel (`shophub`) for frontend, Render (`Shopsy`, Docker) for backend
 
 ## Repository Layout
 
@@ -73,10 +75,10 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-Backend base URL:
+Backend base URL (local default):
 
 ```text
-http://localhost:8080
+http://localhost:8085
 ```
 
 ## Frontend Setup
@@ -97,8 +99,8 @@ http://localhost:5173
 
 ## Local Run Flow
 
-1. Start MySQL.
-2. Start the backend on port `8080`.
+1. Start MySQL (or omit DB env vars to use the built-in H2 in-memory fallback).
+2. Start the backend on port `8085` (override with `PORT`).
 3. Start the frontend on port `5173`.
 4. Register a user from the frontend.
 5. Log in and verify the dashboard, inventory, quick-buy, and admin flows.
@@ -136,7 +138,6 @@ Architecture:
 
 Latest recorded verification:
 
-- `frontend`: `npm run lint`
-- `frontend`: `npm run build` may fail in some Windows environments because Vite/Tailwind can hit native binding or `spawn EPERM` issues
-- `backend`: `.\mvnw.cmd test` with 50 passing tests
-- `backend`: `.\mvnw.cmd spring-boot:run` with manual API testing in Postman
+- `frontend`: `npm run lint` (0 errors, 0 warnings)
+- `frontend`: `npm run build` (Vite 8 production build passes)
+- `backend`: `.\mvnw.cmd test` (80 passing tests)

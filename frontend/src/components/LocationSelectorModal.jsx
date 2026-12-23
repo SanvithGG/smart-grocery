@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MapPin, Navigation, X, Check, Building2, Loader2 } from 'lucide-react'
 
-export const POPULAR_LOCATIONS = [
+const POPULAR_LOCATIONS = [
   { pincode: '560038', city: 'Indiranagar, Bangalore', state: 'Karnataka' },
   { pincode: '560034', city: 'Koramangala, Bangalore', state: 'Karnataka' },
   { pincode: '560100', city: 'Electronic City, Bangalore', state: 'Karnataka' },

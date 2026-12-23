@@ -17,6 +17,8 @@ import com.example.backend.repository.PriceCacheRepository;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class GeminiPriceCompareService {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiPriceCompareService.class);
 
     private static final String GEMINI_API_URL_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
@@ -631,7 +635,7 @@ public class GeminiPriceCompareService {
             }
             return generateFallbackOffers(product);
         } catch (Exception e) {
-            System.err.println("Gemini API error for '" + product + "': " + e.getMessage());
+            log.warn("Gemini API error for '{}': {}", product, e.getMessage());
             return generateFallbackOffers(product);
         }
     }
@@ -698,7 +702,7 @@ public class GeminiPriceCompareService {
                 }
             }
         } catch (com.fasterxml.jackson.core.JsonProcessingException | IllegalArgumentException | NullPointerException e) {
-            System.err.println("Gemini response parse error for '" + product + "': " + e.getMessage());
+            log.warn("Gemini response parse error for '{}': {}", product, e.getMessage());
         }
         return generateFallbackOffers(product);
     }
