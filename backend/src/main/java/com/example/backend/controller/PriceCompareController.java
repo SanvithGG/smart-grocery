@@ -12,6 +12,7 @@ import com.example.backend.repository.SellerOrderRepository;
 import com.example.backend.service.GeminiCatalogService;
 import com.example.backend.service.GeminiPriceCompareService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -104,18 +105,30 @@ public class PriceCompareController {
     }
 
     @GetMapping("/analytics")
-    public Map<String, Object> getMonthlyAnalytics() {
-        List<SellerOrder> orders = sellerOrderRepository.findAll();
-        double totalSpend = orders.stream().mapToDouble(o -> o.getTotalPrice()).sum();
+    public Map<String, Object> getMonthlyAnalytics(Authentication authentication) {
+        String currentUser = (authentication != null) ? authentication.getName() : null;
+        if (currentUser == null || currentUser.isBlank()) {
+            return Map.of(
+                    "totalSpend", 0.0,
+                    "estimatedSavings", 0.0,
+                    "orderCount", 0,
+                    "categorySpend", Map.of()
+            );
+        }
+
+        List<SellerOrder> orders = sellerOrderRepository.findAll().stream()
+                .filter(o -> o.getCustomerName() != null && o.getCustomerName().equalsIgnoreCase(currentUser))
+                .toList();
+        double totalSpend = orders.stream().mapToDouble(SellerOrder::getTotalPrice).sum();
 
         Map<String, Double> categorySpend = orders.stream().collect(
                 Collectors.groupingBy(
                         order -> order.getCategory() != null ? order.getCategory() : "General",
-                        Collectors.summingDouble(o -> o.getTotalPrice())
+                        Collectors.summingDouble(SellerOrder::getTotalPrice)
                 )
         );
 
-        double estimatedSavings = totalSpend * 0.12; // 12% average potential savings benchmark
+        double estimatedSavings = totalSpend * 0.12; // Estimated comparison savings benchmark
 
         return Map.of(
                 "totalSpend", totalSpend,

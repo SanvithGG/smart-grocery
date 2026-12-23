@@ -202,9 +202,14 @@ public class AdminBootstrapConfig {
     @Bean
     public CommandLineRunner seedPriceHistory(
             com.example.backend.repository.PriceCacheRepository priceCacheRepository,
-            com.example.backend.repository.PriceAlertRepository priceAlertRepository
+            com.example.backend.repository.PriceAlertRepository priceAlertRepository,
+            @Value("${app.seed.demo-data:false}") boolean seedDemoData
     ) {
         return args -> {
+            if (!seedDemoData) {
+                log.info("Demo price history seeding disabled (set APP_SEED_DEMO_DATA=true to enable).");
+                return;
+            }
             try {
                 String defaultPincode = "560038";
                 String defaultLocation = "Indiranagar, Bangalore";

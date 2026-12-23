@@ -82,17 +82,15 @@ export default function PriceComparePage() {
       executeSearch({ products: parsedProducts })
     } else if (initialQueryText) {
       setInputQuery(initialQueryText)
-      executeSearch({ text: initialQueryText })
-    } else {
-      const defaultText = 'Amul Milk 1L, Whole Wheat Bread, Eggs 6 pack'
-      setInputQuery(defaultText)
-      executeSearch({ text: defaultText })
+      executeSearch({ products: [initialQueryText] })
     }
 
-    loadAnalytics()
+    if (isLoggedIn) {
+      loadAnalytics()
+    }
     loadAlerts()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQueryText, initialProductsKey])
+  }, [initialQueryText, initialProductsKey, isLoggedIn])
 
   const loadAnalytics = async () => {
     setAnalyticsLoading(true)
@@ -160,21 +158,38 @@ export default function PriceComparePage() {
     }
   }
 
+  const QUICK_SEARCH_ITEMS = [
+    'Amul Milk 1L',
+    'Whole Wheat Bread',
+    'Eggs 6 pack',
+    'Aashirvaad Atta 5kg',
+    'Fortune Sunflower Oil 1L',
+    'Tata Tea Gold 500g',
+  ]
+
   const handleManualSearch = (e) => {
     e.preventDefault()
-    if (!requireLogin()) return
-    if (!inputQuery.trim()) return
+    const query = inputQuery.trim()
+    if (!query) return
     setScanResult(null)
-    executeSearch({ text: inputQuery })
+    // Search exactly what the user typed (comma-separated items if they list multiple)
+    const items = query.includes(',')
+      ? query.split(',').map((s) => s.trim()).filter(Boolean)
+      : [query]
+    executeSearch({ products: items })
+  }
+
+  const handleQuickSearch = (itemName) => {
+    setInputQuery(itemName)
+    setScanResult(null)
+    executeSearch({ products: [itemName] })
   }
 
   const handleForceRefresh = () => {
-    if (!requireLogin()) return
     if (!inputQuery.trim() && results.length === 0) return
     const productNames = results.map((r) => r?.productName).filter(Boolean)
     executeSearch({
-      products: productNames.length > 0 ? productNames : undefined,
-      text: productNames.length === 0 ? inputQuery : undefined,
+      products: productNames.length > 0 ? productNames : [inputQuery.trim()],
       forceRefresh: true,
     })
   }
@@ -410,7 +425,7 @@ export default function PriceComparePage() {
                   type="search"
                   value={inputQuery}
                   onChange={(e) => setInputQuery(e.target.value)}
-                  placeholder="Type products or recipe (e.g. Amul Milk, Atta, Paneer)..."
+                  placeholder="Search a product (e.g. Amul Taaza Milk 1L)..."
                   className="w-full bg-white/10 text-white placeholder-slate-300 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white/15 transition-[background-color,border-color] duration-150"
                 />
               </div>
@@ -431,11 +446,26 @@ export default function PriceComparePage() {
                   disabled={loading || !inputQuery.trim()}
                   className="flex-1 sm:flex-initial bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-5 py-3 rounded-xl transition-[transform,background-color] duration-150 active:scale-[0.97] flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap cursor-pointer text-sm"
                 >
-                  {loading ? <Loader2 className="animate-spin w-4.5 h-4.5" aria-hidden="true" /> : <><Sparkles size={16} aria-hidden="true" /> Compare Prices</>}
+                  {loading ? <Loader2 className="animate-spin w-4.5 h-4.5" aria-hidden="true" /> : <><Sparkles size={16} aria-hidden="true" /> Search Prices</>}
                 </button>
               </div>
             </form>
           </search>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs font-medium text-slate-300">Quick search:</span>
+            {QUICK_SEARCH_ITEMS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => handleQuickSearch(item)}
+                disabled={loading}
+                className="rounded-full border border-white/20 bg-white/10 hover:bg-white/20 px-3 py-1 text-xs font-medium text-white transition-[transform,background-color] duration-150 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
+              >
+                {item}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -520,14 +550,12 @@ export default function PriceComparePage() {
         </div>
       )}
 
-      {/* Smart Basket Optimizer */}
-      {results.length > 0 && !loading && (
+      {/* Smart Basket Optimizer (only useful when comparing 2+ products) */}
+      {results.length > 1 && !loading && (
         <SmartBasketOptimizer
           products={results}
-          selectedOffers={selectedOffers}
           locationContext={locationContext}
           onApplyStrategy={handleApplyStrategy}
-          onBatchAddToQueue={handleAddToBuyQueue}
         />
       )}
 
@@ -578,11 +606,11 @@ export default function PriceComparePage() {
               ))}
             </div>
           ) : results.length === 0 ? (
-            <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
-              <ShoppingBag className="w-12 h-12 text-slate-300 mx-auto" />
-              <h3 className="text-lg font-bold text-slate-700">No Store Comparisons Yet</h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">
-                Type grocery products or paste a recipe above to view live prices from Blinkit, Instamart, Zepto, Amazon & Flipkart.
+            <div className="bg-white rounded-2xl p-10 text-center border border-slate-200 space-y-3">
+              <Search className="w-10 h-10 text-slate-300 mx-auto" aria-hidden="true" />
+              <h3 className="text-lg font-bold text-slate-900">Search a product to check store prices</h3>
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
+                Enter a single product above (or pick a quick search chip) to compare offers from Blinkit, Instamart, Zepto, Amazon & Flipkart. Tip: separate multiple items with commas.
               </p>
             </div>
           ) : (
@@ -612,14 +640,34 @@ export default function PriceComparePage() {
                           }}
                         />
                         <div>
-                          <h3 className="text-lg font-bold text-slate-900 capitalize">{product.productName}</h3>
-                          <p className="text-xs text-slate-600 tabular-nums">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-bold text-slate-900 capitalize">{product.productName}</h3>
+                            {product.dataSource === 'LIVE' ? (
+                              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                Live web search
+                              </span>
+                            ) : product.dataSource === 'CACHED' ? (
+                              <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+                                Cached snapshot
+                              </span>
+                            ) : (
+                              <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                                Estimated fallback
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600 tabular-nums mt-0.5">
                             {minPrice > 0 && maxPrice > 0 ? (
                               minPrice === maxPrice 
                                 ? <>{formatPrice(minPrice)} across {prices.length} stores</>
                                 : <>{formatPrice(minPrice)} – {formatPrice(maxPrice)} across {prices.length} stores</>
-                            ) : 'Live prices across top grocery platforms'}
+                            ) : 'Compare across top grocery platforms'}
                           </p>
+                          {product.dataNote && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {product.dataNote}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">

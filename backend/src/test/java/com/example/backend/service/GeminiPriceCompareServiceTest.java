@@ -159,7 +159,7 @@ class GeminiPriceCompareServiceTest {
     }
 
     @Test
-    @DisplayName("comparePrices: Preserves historical snapshots and attaches priceTrend with lowest-recorded-price alert")
+    @DisplayName("comparePrices: Marks fallback offers as ESTIMATED and never saves them into priceCache")
     void testComparePrices_PreservesSnapshotsAndDetectsLowestPrice() {
         String product = "Amul Milk 1L";
         String pincode = "560038";
@@ -170,8 +170,6 @@ class GeminiPriceCompareServiceTest {
         day5.setFetchedAt(now.minusDays(5));
         PriceCache day2 = new PriceCache(product, "Blinkit", 69.0, product, "", 4.7, true, true, "", pincode, location);
         day2.setFetchedAt(now.minusDays(2));
-        PriceCache today = new PriceCache(product, "Blinkit", 66.0, product, "", 4.8, true, true, "", pincode, location);
-        today.setFetchedAt(now);
 
         Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseAndFetchedAtAfter(
                 Mockito.eq(product), Mockito.eq(pincode), Mockito.any()
@@ -179,27 +177,28 @@ class GeminiPriceCompareServiceTest {
 
         Mockito.when(priceCacheRepository.findByProductQueryIgnoreCaseAndPincodeIgnoreCaseOrderByFetchedAtAsc(
                 product, pincode
-        )).thenReturn(List.of(day5, day2, today));
+        )).thenReturn(List.of(day5, day2));
 
         List<ProductCompareResponse> result = service.comparePrices(List.of(product), pincode, location, true);
 
         assertEquals(1, result.size());
-        PriceTrendDto trend = result.get(0).getPriceTrend();
-        assertNotNull(trend);
-        assertEquals(3, trend.getSnapshotCount());
-        assertEquals(66.0, trend.getCurrentLowestPrice());
-        assertEquals(66.0, trend.getHistoricalLowestPrice());
-        assertEquals(72.0, trend.getHistoricalHighestPrice());
-        assertEquals(69.0, trend.getPreviousLowestPrice());
-        assertEquals(-3.0, trend.getPriceChangeAmount());
-        assertTrue(trend.getIsLowestRecordedPrice());
-        assertEquals("DOWN", trend.getTrendDirection());
-        assertNotNull(trend.getAlertMessage());
+        assertEquals("ESTIMATED", result.get(0).getDataSource());
+        assertNotNull(result.get(0).getDataNote());
+        assertNotNull(result.get(0).getFetchedAt());
 
-        // Never deletes historical snapshots
+        // Fallback data must NEVER be saved into cache or overwrite historical snapshots
+        Mockito.verify(priceCacheRepository, Mockito.never()).save(Mockito.any(PriceCache.class));
         Mockito.verify(priceCacheRepository, Mockito.never()).deleteByProductQueryIgnoreCase(Mockito.anyString());
         Mockito.verify(priceCacheRepository, Mockito.never()).deleteByProductQueryIgnoreCaseAndPincodeIgnoreCase(Mockito.anyString(), Mockito.anyString());
-        Mockito.verify(priceCacheRepository, Mockito.atLeastOnce()).save(Mockito.any(PriceCache.class));
+    }
+
+    @Test
+    @DisplayName("comparePrices: Whole Wheat Bread matches bread loaves instead of 5kg wheat atta")
+    void testComparePrices_WholeWheatBreadMatchesBread() {
+        List<ProductCompareResponse> result = service.comparePrices(List.of("Whole Wheat Bread"), "560038", "Bangalore", true);
+        assertEquals(1, result.size());
+        assertTrue(result.get(0).getOptions().stream().allMatch(opt -> opt.getProductTitle().toLowerCase().contains("bread")));
+        assertTrue(result.get(0).getOptions().stream().noneMatch(opt -> opt.getProductTitle().toLowerCase().contains("5kg")));
     }
 
     @Test

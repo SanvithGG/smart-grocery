@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/grocery/categories").permitAll()
                         .requestMatchers("/api/grocery/smart-rules").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
+                        .requestMatchers("/api/price-compare/analytics").authenticated()
                         .requestMatchers("/api/price-compare/**").permitAll()
                         .requestMatchers("/api/upload/**").hasAnyRole("SELLER", "ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/seller/**").hasAnyRole("SELLER", "SUPER_ADMIN")

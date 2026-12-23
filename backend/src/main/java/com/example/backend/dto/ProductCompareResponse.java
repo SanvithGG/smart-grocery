@@ -10,6 +10,9 @@ public class ProductCompareResponse {
     private String pincode;
     private String location;
     private PriceTrendDto priceTrend;
+    private String dataSource; // "LIVE" or "ESTIMATED"
+    private String fetchedAt;
+    private String dataNote;
 
     public ProductCompareResponse() {
     }
@@ -79,5 +82,29 @@ public class ProductCompareResponse {
 
     public void setPriceTrend(PriceTrendDto priceTrend) {
         this.priceTrend = priceTrend;
+    }
+
+    public String getDataSource() {
+        return dataSource;
+    }
+
+    public void setDataSource(String dataSource) {
+        this.dataSource = dataSource;
+    }
+
+    public String getFetchedAt() {
+        return fetchedAt;
+    }
+
+    public void setFetchedAt(String fetchedAt) {
+        this.fetchedAt = fetchedAt;
+    }
+
+    public String getDataNote() {
+        return dataNote;
+    }
+
+    public void setDataNote(String dataNote) {
+        this.dataNote = dataNote;
     }
 }

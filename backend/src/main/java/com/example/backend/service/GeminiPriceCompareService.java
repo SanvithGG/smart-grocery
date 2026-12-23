@@ -106,20 +106,27 @@ public class GeminiPriceCompareService {
             }
 
             // Fetch live pricing via Gemini Grounded Search
-            List<PriceOptionDto> options = fetchLivePricesFromGemini(product, pincode, location);
-            if (options.isEmpty()) {
-                options = generateFallbackOffers(product);
-            }
+            FetchResult fetchResult = fetchPricesWithSource(product, pincode, location);
+            List<PriceOptionDto> options = fetchResult.options();
 
             String imageUrl = resolveProductImageUrl(product, options);
             markCheapest(options);
-            saveToCache(product, options, imageUrl, pincode, location);
 
-            PriceTrendDto trend = computePriceTrend(product, pincode, options);
-            syncActiveAlert(product, pincode, location, options, trend);
+            // Never pollute cache or price alerts with estimated fallback data
+            PriceTrendDto trend;
+            if (fetchResult.live()) {
+                saveToCache(product, options, imageUrl, pincode, location);
+                trend = computePriceTrend(product, pincode, options);
+                syncActiveAlert(product, pincode, location, options, trend);
+            } else {
+                trend = computePriceTrend(product, pincode, List.of());
+            }
 
             ProductCompareResponse response = new ProductCompareResponse(product, imageUrl, options, pincode, location);
             response.setPriceTrend(trend);
+            response.setDataSource(fetchResult.live() ? "LIVE" : "ESTIMATED");
+            response.setFetchedAt(LocalDateTime.now().toString());
+            response.setDataNote(fetchResult.note());
             responseList.add(response);
         }
 
@@ -201,7 +208,16 @@ public class GeminiPriceCompareService {
         markCheapest(dtos);
         String resolvedPincode = (pincode != null && !pincode.isBlank()) ? pincode : (latestEntries.isEmpty() ? null : latestEntries.get(0).getPincode());
         String resolvedLocation = (location != null && !location.isBlank()) ? location : (latestEntries.isEmpty() ? null : latestEntries.get(0).getLocation());
-        return new ProductCompareResponse(product, mainImage, dtos, resolvedPincode, resolvedLocation);
+        ProductCompareResponse response = new ProductCompareResponse(product, mainImage, dtos, resolvedPincode, resolvedLocation);
+        response.setDataSource("CACHED");
+        LocalDateTime latestFetch = latestEntries.stream()
+                .map(PriceCache::getFetchedAt)
+                .filter(Objects::nonNull)
+                .max(LocalDateTime::compareTo)
+                .orElse(null);
+        response.setFetchedAt(latestFetch != null ? latestFetch.toString() : null);
+        response.setDataNote("Cached snapshot from previous search.");
+        return response;
     }
 
     public PriceTrendDto getPriceTrend(String productQuery, String pincode) {
@@ -590,15 +606,28 @@ public class GeminiPriceCompareService {
         return Math.round(val * 10.0) / 10.0;
     }
 
-    private List<PriceOptionDto> fetchLivePricesFromGemini(String product, String pincode, String location) {
+    private record FetchResult(List<PriceOptionDto> options, boolean live, String note) {}
+
+    private FetchResult fetchPricesWithSource(String product, String pincode, String location) {
         if (apiKey == null || apiKey.isBlank()) {
-            return generateFallbackOffers(product);
+            return new FetchResult(
+                    generateFallbackOffers(product),
+                    false,
+                    "Live web search API key is not configured — showing estimated sample prices."
+            );
+        }
+
+        String locationHint = "";
+        if (location != null && !location.isBlank()) {
+            locationHint = " in " + location.trim() + (pincode != null && !pincode.isBlank() ? " (PIN " + pincode.trim() + ")" : "");
+        } else if (pincode != null && !pincode.isBlank()) {
+            locationHint = " for India PIN code " + pincode.trim();
         }
 
         try {
             String prompt = String.format(
                 "You are an Indian grocery price comparison assistant with live web search. " +
-                "Search for the REAL current price of '%s' on these Indian e-commerce platforms: " +
+                "Search for the REAL current price of '%s'%s on these Indian e-commerce platforms: " +
                 "Blinkit, Swiggy Instamart, Zepto, Amazon India, Flipkart, and BigBasket. " +
                 "Return ONLY a strict JSON array (NO markdown, NO explanation, NO code fences). " +
                 "Each object MUST have exactly these keys: " +
@@ -608,7 +637,7 @@ public class GeminiPriceCompareService {
                 "\"productUrl\" (the DIRECT URL to the specific product listing page on that store - NOT a search URL, NOT homepage), " +
                 "\"rating\" (product rating as a decimal number, e.g. 4.5), " +
                 "\"inStock\" (boolean, true if available). " +
-                "Return at least 4 platform results. Use google_search to find real prices.", product);
+                "Return at least 4 platform results. Use google_search to find real prices.", product, locationHint);
 
             Map<String, Object> requestBody = Map.of(
                     "contents", List.of(
@@ -630,13 +659,23 @@ public class GeminiPriceCompareService {
                     .body(String.class);
 
             List<PriceOptionDto> parsed = parseGeminiResponse(responseBody, product);
-            if (parsed != null && !parsed.isEmpty() && parsed.size() >= 2) {
-                return parsed;
+            if (parsed != null && parsed.size() >= 2) {
+                return new FetchResult(parsed, true, "Live web-search estimate — confirm exact checkout price on store.");
             }
-            return generateFallbackOffers(product);
+            log.warn("Gemini returned insufficient results ({}) for '{}' — falling back to estimates.",
+                    parsed == null ? 0 : parsed.size(), product);
+            return new FetchResult(
+                    generateFallbackOffers(product),
+                    false,
+                    "Live web search returned too few offers — showing estimated sample prices."
+            );
         } catch (Exception e) {
             log.warn("Gemini API error for '{}': {}", product, e.getMessage());
-            return generateFallbackOffers(product);
+            return new FetchResult(
+                    generateFallbackOffers(product),
+                    false,
+                    "Live pricing temporarily unavailable — check store links for exact checkout prices."
+            );
         }
     }
 
@@ -764,7 +803,12 @@ public class GeminiPriceCompareService {
 
         List<PriceOptionDto> list = new ArrayList<>();
 
-        if (lower.contains("oil") || lower.contains("cooking oil") || lower.contains("sunflower") || lower.contains("mustard")) {
+        if (lower.contains("bread") || lower.contains("pav") || lower.contains("bun")) {
+            list.add(new PriceOptionDto("Blinkit", 45.0, "Harvest Gold 100% Atta Whole Wheat Bread (450g)", "https://blinkit.com/s/?q=" + encoded, 4.7, true, true, img));
+            list.add(new PriceOptionDto("Swiggy Instamart", 48.0, "Britannia 100% Whole Wheat Bread (450g)", "https://www.swiggy.com/instamart/search?query=" + encoded, 4.6, true, false, img));
+            list.add(new PriceOptionDto("Zepto", 46.0, "Modern 100% Whole Wheat Bread (400g)", "https://www.zepto.com/search?query=" + encoded, 4.7, true, false, img));
+            list.add(new PriceOptionDto("BigBasket", 50.0, "Fresho Whole Wheat Bread (400g)", "https://www.bigbasket.com/ps/?q=" + encoded, 4.5, true, false, img));
+        } else if (lower.contains("oil") || lower.contains("cooking oil") || lower.contains("sunflower") || lower.contains("mustard")) {
             list.add(new PriceOptionDto("Blinkit", 185.0, "Fortune Sunlite Refined Sunflower Oil (1L Pouch)", "https://blinkit.com/s/?q=" + encoded, 4.7, true, true, img));
             list.add(new PriceOptionDto("Swiggy Instamart", 195.0, "Saffola Gold Refined Cooking Oil (1L Pouch)", "https://www.swiggy.com/instamart/search?query=" + encoded, 4.6, true, false, img));
             list.add(new PriceOptionDto("Zepto", 189.0, "Dhara Health Refined Sunflower Oil (1L)", "https://www.zepto.com/search?query=" + encoded, 4.8, true, false, img));
