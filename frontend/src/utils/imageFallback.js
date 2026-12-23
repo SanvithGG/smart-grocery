@@ -141,6 +141,6 @@ export function resolveImageUrl(url, name, category) {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url
   }
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8085'
   return `${baseUrl}${url}`
 }
